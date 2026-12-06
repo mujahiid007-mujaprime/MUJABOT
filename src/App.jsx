@@ -12,6 +12,7 @@ import {
   generateGeminiSpeech, generateImage, planPoses, testElevenLabsKey, testGeminiKey,
 } from './lib/gemini.js';
 import { createObjectUrl, downloadBlob, pcmToWavBlob, revokeObjectUrl } from './lib/audio.js';
+import { generateImageWithProvider } from './lib/imageProviders.js';
 
 const STORAGE = {
   gemini: 'gemini_api_key',
@@ -27,10 +28,24 @@ const NAV_ITEMS = [
   { id: 'tts', label: 'App TTS', subtitle: 'Voice studio', icon: AudioLines },
 ];
 
-const IMAGE_MODELS = [
-  { id: 'gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image', note: 'Nano Banana 2 · Rekomendasi' },
-  { id: 'gemini-2.5-flash-image', label: 'Gemini 2.5 Flash Image', note: 'Nano Banana · Legacy' },
-];
+const IMAGE_MODELS = {
+  gemini: [
+    { id: 'gemini-3.1-flash-image-preview', label: 'Gemini 3.1 Flash Image', note: 'Nano Banana 2 · cepat · sekitar $0.067/gambar 1K' },
+    { id: 'gemini-3-pro-image-preview', label: 'Gemini 3 Pro Image', note: 'Nano Banana Pro · kualitas tinggi · sekitar $0.134/gambar 1K' },
+  ],
+  fal: [
+    { id: 'blackforestlabs/flux-3/klein', label: 'FLUX.3 Klein', note: 'Text-to-image & image editing · sekitar $0.009/gambar 1K' },
+  ],
+  replicate: [
+    { id: 'black-forest-labs/flux-schnell', label: 'FLUX Schnell', note: 'Text-to-image · sekitar $0.003/gambar' },
+    { id: 'black-forest-labs/flux-kontext-pro', label: 'FLUX Kontext Pro', note: 'Image-to-image · sekitar $0.04/gambar' },
+  ],
+};
+const DEFAULT_IMAGE_MODELS = {
+  gemini: 'gemini-3.1-flash-image-preview',
+  fal: 'blackforestlabs/flux-3/klein',
+  replicate: 'black-forest-labs/flux-schnell',
+};
 
 const GEMINI_VOICES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus'];
 const ELEVEN_VOICES = [
@@ -88,10 +103,12 @@ function imageFromFile(file) {
 function downloadDataUrl(dataUrl, filename) {
   const [meta, base64] = dataUrl.split(',');
   const mime = meta.match(/data:([^;]+)/)?.[1] || 'image/png';
+  const extension = mime === 'image/jpeg' ? 'jpg' : mime === 'image/webp' ? 'webp' : 'png';
+  const safeFilename = filename.replace(/\.(png|jpe?g|webp)$/i, `.${extension}`);
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  downloadBlob(new Blob([bytes], { type: mime }), filename);
+  downloadBlob(new Blob([bytes], { type: mime }), safeFilename);
 }
 
 function GlassCard({ children, className = '', ...props }) {
@@ -107,6 +124,23 @@ function SectionHeading({ eyebrow, title, description, action }) {
         {description && <p className="mt-1.5 max-w-2xl text-sm leading-6 text-emerald-50/50">{description}</p>}
       </div>
       {action}
+    </div>
+  );
+}
+
+function ImageProviderSelector({ provider, setProvider, model, setModel, providerStatus = {} }) {
+  const options = IMAGE_MODELS[provider] || IMAGE_MODELS.fal;
+  const currentModel = options.some((item) => item.id === model) ? model : options[0].id;
+  const statusText = provider === 'gemini' ? 'Gunakan Gemini API Key di API Settings.' : providerStatus[provider] ? 'API Key terpasang di server Vercel.' : 'API Key belum dipasang di Vercel.';
+  return (
+    <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-3.5 sm:p-4">
+      <div className="mb-3 flex items-center justify-between gap-2"><span className="text-xs font-bold text-white/75">Penyedia AI gambar</span><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${provider === 'gemini' || providerStatus[provider] ? 'bg-emerald-300/10 text-emerald-200' : 'bg-amber-300/10 text-amber-200'}`}>{provider === 'gemini' ? 'CLIENT KEY' : providerStatus[provider] ? 'KEY SET' : 'SETUP NEEDED'}</span></div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="block"><span className="mb-1.5 block text-[10px] font-semibold text-white/40">Provider</span><select value={provider} onChange={(event) => { const next = event.target.value; setProvider(next); setModel(DEFAULT_IMAGE_MODELS[next]); }} className="glass-input w-full rounded-xl px-3 py-3 text-xs"><option value="fal" className="bg-[#101a15]">fal.ai</option><option value="replicate" className="bg-[#101a15]">Replicate</option><option value="gemini" className="bg-[#101a15]">Google Gemini</option></select></label>
+        <label className="block"><span className="mb-1.5 block text-[10px] font-semibold text-white/40">Model</span><select value={currentModel} onChange={(event) => setModel(event.target.value)} className="glass-input w-full rounded-xl px-3 py-3 text-xs">{options.map((item) => <option key={item.id} value={item.id} className="bg-[#101a15]">{item.label}</option>)}</select></label>
+      </div>
+      <p className="mt-2 text-[10px] leading-4 text-white/40">{options.find((item) => item.id === currentModel)?.note} · {statusText}</p>
+      {provider === 'replicate' && currentModel.endsWith('flux-schnell') && <p className="mt-1 text-[10px] leading-4 text-amber-200/65">FLUX Schnell hanya membuat gambar dari teks. Untuk memakai foto referensi, pilih FLUX Kontext Pro.</p>}
     </div>
   );
 }
@@ -199,7 +233,7 @@ function UniversalImageInput({ image, onChange, title = 'Gambar referensi', desc
   );
 }
 
-function ApiSettingsModal({ open, onClose, geminiKey, elevenKey, onSave, toast }) {
+function ApiSettingsModal({ open, onClose, geminiKey, elevenKey, onSave, toast, providerStatus = {} }) {
   const [gemini, setGemini] = useState(geminiKey);
   const [eleven, setEleven] = useState(elevenKey);
   const [showGemini, setShowGemini] = useState(false);
@@ -253,7 +287,14 @@ function ApiSettingsModal({ open, onClose, geminiKey, elevenKey, onSave, toast }
           </div>
         </div>
 
-        <div className="mt-4 rounded-2xl border border-amber-300/15 bg-amber-300/[.06] p-3.5 text-xs leading-5 text-amber-100/70"><div className="mb-1 flex items-center gap-2 font-bold text-amber-100/90"><ShieldCheck size={14} /> Catatan keamanan</div>Key disimpan di browser ini dan dipakai langsung dari browser. Jangan gunakan key dengan izin luas atau kuota besar pada perangkat bersama. ElevenLabs menyarankan API Key tidak diekspos di sisi klien; untuk situs publik, gunakan backend proxy.</div>
+        <div className="mt-4 rounded-[22px] border border-emerald-300/15 bg-emerald-300/[.045] p-4">
+          <div className="mb-3 flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white/85">Image Providers · Server-side</p><p className="mt-1 text-[11px] text-white/40">fal.ai dan Replicate menggunakan secret di Vercel, bukan di browser.</p></div><span className="rounded-full border border-white/10 bg-black/20 px-2.5 py-1 text-[9px] font-bold text-white/45">SECURE ENV</span></div>
+          <div className="grid gap-2 sm:grid-cols-2"><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">fal.ai</span><span className={`text-[10px] font-bold ${providerStatus.fal ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.fal ? 'KEY SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">Replicate</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.replicate ? 'KEY SET' : 'NOT SET'}</span></div></div>
+          <p className="mt-3 text-[11px] leading-5 text-white/45">Tambahkan <b>FAL_KEY</b> dan <b>REPLICATE_API_TOKEN</b> melalui Vercel → Project → Settings → Environment Variables, lalu redeploy. Jangan kirim secret melalui chat atau menyimpannya di localStorage.</p>
+          <a href="https://vercel.com/mujahiid-2/mujabot/settings/environment-variables" target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-200 hover:text-emerald-100">Buka Environment Variables <ArrowRight size={13} /></a>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-amber-300/15 bg-amber-300/[.06] p-3.5 text-xs leading-5 text-amber-100/70"><div className="mb-1 flex items-center gap-2 font-bold text-amber-100/90"><ShieldCheck size={14} /> Catatan keamanan</div>Gemini dan ElevenLabs lama masih memakai key di browser sesuai versi awal. fal.ai dan Replicate memakai backend Vercel agar secret provider gambar tidak terlihat di browser. Untuk situs publik, batasi siapa yang boleh memakai aplikasi karena setiap generasi dapat mengurangi saldo API.</div>
 
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button onClick={onClose} className="glass-button">Batal</button><button onClick={() => { onSave(gemini.trim(), eleven.trim()); onClose(); }} className="primary-button"><Check size={16} /> Simpan API Key</button></div>
       </div>
@@ -295,7 +336,7 @@ function ModuleDescription({ image, setImage, prompt, setPrompt, apiKey, loading
   );
 }
 
-function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, model, setModel }) {
+function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, provider, setProvider, model, setModel, providerStatus }) {
   const [loading, setLoading] = useState(false);
   const [output, setOutput] = useState('');
   const [lightbox, setLightbox] = useState(false);
@@ -307,10 +348,13 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, mod
   }, []);
 
   const run = async () => {
-    if (!apiKey) return toast('Masukkan Gemini API Key melalui API Settings.', 'error');
+    if (provider === 'gemini' && !apiKey) return toast('Masukkan Gemini API Key melalui API Settings.', 'error');
+    if (provider !== 'gemini' && !providerStatus?.[provider]) return toast(`API ${provider === 'fal' ? 'fal.ai' : 'Replicate'} belum dipasang di Vercel Environment Variables.`, 'error');
+    if (provider === 'replicate' && image && model === 'black-forest-labs/flux-schnell') return toast('FLUX Schnell hanya untuk prompt teks. Pilih FLUX Kontext Pro untuk memakai foto referensi.', 'error');
+    if (provider === 'replicate' && !image && model === 'black-forest-labs/flux-kontext-pro') return toast('FLUX Kontext Pro membutuhkan gambar referensi.', 'error');
     if (!prompt.trim()) return toast('Tuliskan prompt gambar terlebih dahulu.', 'error');
     setLoading(true); setOutput('');
-    try { setOutput(await generateImage(apiKey, model, prompt, image)); toast('Gambar berhasil dibuat.'); }
+    try { setOutput(await generateImageWithProvider({ provider, model, apiKey, prompt, image })); toast('Gambar berhasil dibuat.'); }
     catch (error) { toast(error.message || 'Gagal membuat gambar.', 'error'); }
     finally { setLoading(false); }
   };
@@ -325,8 +369,8 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, mod
         <GlassCard className="p-4 sm:p-6">
           <SectionHeading eyebrow="02 / Prompt" title="Instruksi gambar" description="Tulis hasil visual yang ingin kamu buat." />
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Contoh: Buat potret editorial sinematik dengan pencahayaan studio lembut…" className="glass-input min-h-[170px] w-full resize-y rounded-[20px] p-4 text-sm leading-7" />
-          <div className="mt-4"><div className="mb-2 text-xs font-bold text-white/65">Pilih model gambar</div><div className="grid gap-2 sm:grid-cols-2">{IMAGE_MODELS.map((item) => <button key={item.id} onClick={() => setModel(item.id)} className={`rounded-2xl border p-3 text-left transition ${model === item.id ? 'border-emerald-300/40 bg-emerald-400/10 shadow-glow' : 'border-white/10 bg-black/15 hover:bg-white/5'}`}><div className="flex items-center justify-between gap-2"><span className="text-xs font-bold text-white/90">{item.label}</span>{model === item.id && <CheckCircle2 size={15} className="shrink-0 text-emerald-300" />}</div><p className="mt-1 text-[10px] text-white/40">{item.note}</p></button>)}</div></div>
-          {model === 'gemini-2.5-flash-image' && <p className="mt-2 text-[10px] leading-4 text-amber-200/60">Model legacy. Untuk pekerjaan baru, disarankan memilih Gemini 3.1 Flash Image.</p>}
+          <ImageProviderSelector provider={provider} setProvider={setProvider} model={model} setModel={setModel} providerStatus={providerStatus} />
+          
           <button onClick={run} disabled={loading || !prompt.trim()} className="primary-button mt-5 w-full">{loading ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />} {loading ? 'Menghasilkan gambar…' : 'Generate Gambar'}</button>
         </GlassCard>
       </div>
@@ -336,7 +380,7 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, mod
         <div className="preview-frame relative flex min-h-[430px] flex-1 items-center justify-center rounded-[22px] p-3">
           {loading ? <div className="relative flex h-full min-h-[390px] w-full flex-col items-center justify-center overflow-hidden rounded-[17px]"><div className="shimmer absolute inset-0" /><div className="scan-line" /><div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-300/25 bg-emerald-300/10 text-emerald-200 shadow-glow"><WandSparkles size={28} className="animate-pulse" /></div><p className="relative z-10 mt-5 text-sm font-bold text-white/80">Sedang merender visual…</p><p className="relative z-10 mt-1 text-xs text-white/35">Proses dapat memerlukan beberapa saat</p></div> : output ? <button onClick={() => setLightbox(true)} className="group relative flex h-full w-full items-center justify-center"><img src={output} alt="Hasil generate" className="max-h-[560px] max-w-full rounded-xl object-contain" /><span className="absolute bottom-3 right-3 rounded-full border border-white/20 bg-black/65 px-3 py-2 text-[11px] font-semibold text-white/80 opacity-0 backdrop-blur-xl transition group-hover:opacity-100"><Eye size={13} className="mr-1 inline" /> Perbesar</span></button> : <div className="flex max-w-xs flex-col items-center text-center"><div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[.04] text-white/25"><FileImage size={28} /></div><p className="font-bold text-white/55">Belum ada hasil gambar</p><p className="mt-1 text-xs leading-5 text-white/30">Gambar yang berhasil dibuat akan tampil di area ini.</p></div>}
         </div>
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row"><button onClick={() => output && downloadDataUrl(output, 'mujabot-generated.png')} disabled={!output} className="glass-button flex-1"><Download size={16} /> Download PNG</button><button onClick={() => output && setLightbox(true)} disabled={!output} className="glass-button flex-1"><Eye size={16} /> Full Screen</button></div>
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row"><button onClick={() => output && downloadDataUrl(output, 'mujabot-generated.png')} disabled={!output} className="glass-button flex-1"><Download size={16} /> Download Gambar</button><button onClick={() => output && setLightbox(true)} disabled={!output} className="glass-button flex-1"><Eye size={16} /> Full Screen</button></div>
       </GlassCard>
 
       {lightbox && output && <div className="modal-backdrop fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-8" onMouseDown={(event) => { if (event.target === event.currentTarget) setLightbox(false); }}><div className="relative flex h-full max-h-[94vh] w-full max-w-6xl items-center justify-center rounded-[28px] border border-white/15 bg-neutral-950/55 p-3 shadow-2xl backdrop-blur-3xl sm:p-6"><button onClick={() => setLightbox(false)} className="absolute right-4 top-4 z-10 rounded-full border border-white/20 bg-black/55 p-2 text-white/80 hover:bg-white/15" aria-label="Tutup lightbox"><X size={18} /></button><img src={output} alt="Hasil gambar layar penuh" className="max-h-full max-w-full rounded-xl object-contain" /><button onClick={() => downloadDataUrl(output, 'mujabot-generated.png')} className="absolute bottom-4 right-4 glass-button !bg-black/55"><Download size={15} /> Download</button></div></div>}
@@ -344,7 +388,7 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, mod
   );
 }
 
-function ModulePose({ image, setImage, apiKey, toast }) {
+function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, model, setModel, providerStatus }) {
   const [count, setCount] = useState(4);
   const [scene, setScene] = useState('');
   const [planning, setPlanning] = useState(false);
@@ -371,7 +415,7 @@ function ModulePose({ image, setImage, apiKey, toast }) {
   const generatePose = async (pose, refImage = image) => {
     updatePose(pose.id, { status: 'generating', error: '' });
     try {
-      const result = await generateImage(apiKey, 'gemini-3.1-flash-image', pose.prompt, refImage);
+      const result = await generateImageWithProvider({ provider, model, apiKey, prompt: pose.prompt, image: refImage });
       updatePose(pose.id, { status: 'done', image: result, error: '' });
     } catch (error) {
       updatePose(pose.id, { status: 'error', error: error.message || 'Gagal menghasilkan pose.' });
@@ -380,7 +424,10 @@ function ModulePose({ image, setImage, apiKey, toast }) {
 
   const startStudio = async () => {
     if (!image) return toast('Masukkan gambar referensi terlebih dahulu.', 'error');
-    if (!apiKey) return toast('Masukkan Gemini API Key melalui API Settings.', 'error');
+    if (!apiKey) return toast('Gemini API Key tetap diperlukan untuk merencanakan variasi pose. Isi melalui API Settings.', 'error');
+    if (provider === 'fal' && !providerStatus?.fal) return toast('FAL_KEY belum dipasang di Vercel Environment Variables.', 'error');
+    if (provider === 'replicate' && !providerStatus?.replicate) return toast('REPLICATE_API_TOKEN belum dipasang di Vercel Environment Variables.', 'error');
+    if (provider === 'replicate' && model !== 'black-forest-labs/flux-kontext-pro') return toast('Studio Pose membutuhkan model image-to-image. Pilih FLUX Kontext Pro di Replicate.', 'error');
     setPlanning(true); setBatchRunning(false); setPoses([]);
     try {
       const planned = await planPoses(apiKey, image, count, scene);
@@ -394,7 +441,10 @@ function ModulePose({ image, setImage, apiKey, toast }) {
   };
 
   const regenerate = async (pose) => {
-    if (!apiKey) return toast('Masukkan Gemini API Key melalui API Settings.', 'error');
+    if (!apiKey) return toast('Gemini API Key tetap diperlukan untuk perencanaan pose.', 'error');
+    if (provider === 'fal' && !providerStatus?.fal) return toast('FAL_KEY belum dipasang di Vercel Environment Variables.', 'error');
+    if (provider === 'replicate' && !providerStatus?.replicate) return toast('REPLICATE_API_TOKEN belum dipasang di Vercel Environment Variables.', 'error');
+    if (provider === 'replicate' && model !== 'black-forest-labs/flux-kontext-pro') return toast('Studio Pose membutuhkan FLUX Kontext Pro untuk memakai foto referensi.', 'error');
     if (pose.status === 'generating') return;
     await generatePose(pose, image);
     toast('Regenerasi pose selesai.');
@@ -408,7 +458,8 @@ function ModulePose({ image, setImage, apiKey, toast }) {
       await Promise.all(items.map(async (pose, index) => {
         const response = await fetch(pose.image);
         const blob = await response.blob();
-        zip.file(`mujabot-pose-${String(index + 1).padStart(2, '0')}-${pose.angle.toLowerCase().replaceAll(' ', '-')}.png`, blob);
+        const extension = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png';
+        zip.file(`mujabot-pose-${String(index + 1).padStart(2, '0')}-${pose.angle.toLowerCase().replaceAll(' ', '-')}.${extension}`, blob);
       }));
       const blob = await zip.generateAsync({ type: 'blob' });
       downloadBlob(blob, 'mujabot-studio-pose.zip');
@@ -422,6 +473,7 @@ function ModulePose({ image, setImage, apiKey, toast }) {
         <GlassCard className="p-4 sm:p-6">
           <SectionHeading eyebrow="01 / Pose setup" title="Studio multi-angle" description="Buat beberapa variasi pose dengan subjek dan pakaian yang tetap konsisten." />
           <UniversalImageInput image={image} onChange={setImage} title="Subjek referensi" />
+          <ImageProviderSelector provider={provider} setProvider={setProvider} model={model} setModel={setModel} providerStatus={providerStatus} />
           <div className="mt-5 rounded-[22px] border border-white/10 bg-black/20 p-4">
             <div className="mb-3 flex items-center justify-between"><label className="text-sm font-bold text-white/85">Jumlah pose</label><span className="flex h-9 min-w-10 items-center justify-center rounded-xl border border-lime-300/25 bg-lime-300/10 px-3 font-display text-lg font-bold text-lime-200 shadow-[0_0_20px_rgba(132,204,22,.12)]">{count}</span></div>
             <input type="range" min="1" max="10" step="1" value={count} onChange={(e) => setCount(Number(e.target.value))} className="range-slider w-full cursor-pointer" />
@@ -429,7 +481,7 @@ function ModulePose({ image, setImage, apiKey, toast }) {
           </div>
           <div className="mt-4"><label className="mb-2 block text-sm font-bold text-white/85">Instruksi scene / style <span className="font-normal text-white/35">(opsional)</span></label><textarea value={scene} onChange={(e) => setScene(e.target.value)} placeholder="Contoh: editorial fashion di studio minimalis, pencahayaan softbox…" className="glass-input min-h-[105px] w-full resize-y rounded-2xl p-3.5 text-sm leading-6" /></div>
           <button onClick={startStudio} disabled={isBusy || !image} className="primary-button mt-5 w-full">{isBusy ? <LoaderCircle size={17} className="animate-spin" /> : <Layers size={17} />} {planning ? 'Merencanakan pose…' : batchRunning ? 'Menghasilkan pose…' : 'Mulai Studio Pose'}</button>
-          <p className="mt-3 text-center text-[10px] leading-4 text-white/35">Alur 2 tahap: perencanaan JSON dengan Gemini Flash, lalu generasi gambar per pose.</p>
+          <p className="mt-3 text-center text-[10px] leading-4 text-white/35">Perencanaan pose memakai Gemini; gambar dibuat dengan provider dan model yang kamu pilih.</p>
         </GlassCard>
 
         <GlassCard className="p-4 sm:p-6">
@@ -442,7 +494,7 @@ function ModulePose({ image, setImage, apiKey, toast }) {
                 <button onClick={() => regenerate(pose)} disabled={pose.status === 'generating' || !image} className="absolute right-3 top-3 rounded-xl border border-white/20 bg-black/65 p-2 text-white/75 opacity-100 backdrop-blur-xl transition hover:border-emerald-300/40 hover:text-emerald-200 disabled:opacity-40 sm:opacity-0 sm:group-hover:opacity-100" title="Regenerate pose"><RefreshCw size={14} className={pose.status === 'generating' ? 'animate-spin' : ''} /></button>
               </div>
               <div className="p-3.5"><div className="flex items-start justify-between gap-2"><div><h3 className="text-xs font-bold text-white/90">{pose.title}</h3><p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-emerald-200/65">{pose.angle}</p></div><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wider ${pose.status === 'done' ? 'bg-emerald-300/10 text-emerald-200' : pose.status === 'error' ? 'bg-rose-300/10 text-rose-200' : 'bg-white/5 text-white/40'}`}>{pose.status}</span></div>
-                <div className="mt-3 flex gap-2"><button onClick={() => pose.image && downloadDataUrl(pose.image, `mujabot-pose-${index + 1}.png`)} disabled={!pose.image} className="glass-button flex-1 !rounded-xl !px-2 !py-2 !text-[10px]"><Download size={13} /> PNG</button><button onClick={() => setLightboxIndex(index)} disabled={!pose.image} className="glass-button flex-1 !rounded-xl !px-2 !py-2 !text-[10px]"><Eye size={13} /> Preview</button></div></div>
+                <div className="mt-3 flex gap-2"><button onClick={() => pose.image && downloadDataUrl(pose.image, `mujabot-pose-${index + 1}.png`)} disabled={!pose.image} className="glass-button flex-1 !rounded-xl !px-2 !py-2 !text-[10px]"><Download size={13} /> Gambar</button><button onClick={() => setLightboxIndex(index)} disabled={!pose.image} className="glass-button flex-1 !rounded-xl !px-2 !py-2 !text-[10px]"><Eye size={13} /> Preview</button></div></div>
             </div>)}
           </div>}
         </GlassCard>
@@ -571,14 +623,16 @@ export default function App() {
   const [geminiKey, setGeminiKey] = useState(() => readStorage(STORAGE.gemini));
   const [elevenKey, setElevenKey] = useState(() => readStorage(STORAGE.eleven));
   const [toasts, setToasts] = useState([]);
-  const [preferences, setPreferences] = useState(() => safeJson(STORAGE.prefs, { imageModel: 'gemini-3.1-flash-image' }));
+  const [preferences, setPreferences] = useState(() => safeJson(STORAGE.prefs, { imageProvider: 'fal', imageModel: 'blackforestlabs/flux-3/klein' }));
+  const [providerStatus, setProviderStatus] = useState({ fal: false, replicate: false, gemini: false });
 
   const [descriptionImage, setDescriptionImage] = useState(null);
   const [descriptionPrompt, setDescriptionPrompt] = useState('');
   const [descriptionLoading, setDescriptionLoading] = useState(false);
   const [generateImageRef, setGenerateImageRef] = useState(null);
   const [generatePrompt, setGeneratePrompt] = useState('');
-  const [imageModel, setImageModel] = useState(preferences.imageModel || 'gemini-3.1-flash-image');
+  const [imageProvider, setImageProvider] = useState(preferences.imageProvider || (String(preferences.imageModel || '').startsWith('gemini') ? 'gemini' : 'fal'));
+  const [imageModel, setImageModel] = useState(() => { const provider = preferences.imageProvider || (String(preferences.imageModel || '').startsWith('gemini') ? 'gemini' : 'fal'); const safeProvider = DEFAULT_IMAGE_MODELS[provider] ? provider : 'gemini'; const saved = preferences.imageModel; return IMAGE_MODELS[safeProvider].some((item) => item.id === saved) ? saved : DEFAULT_IMAGE_MODELS[safeProvider]; });
   const [poseImage, setPoseImage] = useState(null);
 
   const addToast = useCallback((message, type = 'success') => {
@@ -593,7 +647,13 @@ export default function App() {
     return () => window.removeEventListener('mujabot-toast', listener);
   }, [addToast]);
 
-  useEffect(() => { writeStorage(STORAGE.prefs, JSON.stringify({ ...preferences, imageModel })); }, [preferences, imageModel]);
+  useEffect(() => { writeStorage(STORAGE.prefs, JSON.stringify({ ...preferences, imageProvider, imageModel })); }, [preferences, imageProvider, imageModel]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/image/providers', { cache: 'no-store' }).then((response) => response.json()).then((data) => { if (active && data.providers) setProviderStatus(data.providers); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const saveKeys = (gemini, eleven) => {
     setGeminiKey(gemini); setElevenKey(eleven);
@@ -626,25 +686,25 @@ export default function App() {
           <aside className={`glass-sidebar fixed inset-y-3 left-3 z-[60] flex w-[min(300px,calc(100vw-24px))] flex-col rounded-[28px] p-5 transition-transform duration-300 md:sticky md:top-4 md:mx-4 md:my-4 md:h-[calc(100vh-32px)] md:w-72 md:shrink-0 md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-[120%]'}`}>
             <div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="brand-mark flex h-12 w-12 items-center justify-center rounded-[17px] text-white"><Volume2 size={23} /></div><div><div className="font-display text-[22px] font-extrabold tracking-tight text-white">MUJA<span className="text-lime-300">BOT</span></div><div className="text-[10px] tracking-[.11em] text-white/40">Mujahiid | MujaBot</div></div></div><button onClick={() => setSidebarOpen(false)} className="rounded-xl p-2 text-white/40 hover:bg-white/10 md:hidden"><X size={18} /></button></div>
             <div className="mt-10"><div className="mb-3 px-2 text-[9px] font-extrabold uppercase tracking-[.22em] text-white/30">Workspace</div><nav className="flex flex-col gap-2">{NAV_ITEMS.map((item) => { const Icon = item.icon; return <button key={item.id} onClick={() => switchTab(item.id)} className={`nav-item ${activeTab === item.id ? 'active' : ''}`}><Icon size={19} className={activeTab === item.id ? 'text-emerald-200' : 'text-white/45'} /><span className="flex-1"><span className="block">{item.label}</span><span className={`mt-0.5 block text-[10px] font-normal ${activeTab === item.id ? 'text-emerald-100/55' : 'text-white/30'}`}>{item.subtitle}</span></span><span className="nav-dot" /></button>; })}</nav></div>
-            <div className="mt-auto space-y-3 pt-8"><div className="rounded-[20px] border border-white/10 bg-black/20 p-3.5"><div className="mb-3 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.15em] text-white/40">API Status</span><span className="flex items-center gap-1.5 text-[9px] font-bold text-white/35"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> LOCAL</span></div><div className="space-y-2"><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> Gemini</span><span className={`flex items-center gap-1 text-[10px] font-bold ${geminiReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${geminiReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{geminiReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><AudioLines size={13} /> ElevenLabs</span><span className={`flex items-center gap-1 text-[10px] font-bold ${elevenReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${elevenReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{elevenReady ? 'ACTIVE' : 'NOT SET'}</span></div></div></div><button onClick={() => setSettingsOpen(true)} className="glass-button w-full justify-start !rounded-2xl !py-3"><Settings size={16} /> API Settings <KeyRound size={14} className="ml-auto text-white/35" /></button><div className="px-2 pt-1 text-center text-[9px] text-white/25">MUJABOT STUDIO · v1.0.0</div></div>
+            <div className="mt-auto space-y-3 pt-8"><div className="rounded-[20px] border border-white/10 bg-black/20 p-3.5"><div className="mb-3 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.15em] text-white/40">API Status</span><span className="flex items-center gap-1.5 text-[9px] font-bold text-white/35"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> LOCAL</span></div><div className="space-y-2"><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> Gemini</span><span className={`flex items-center gap-1 text-[10px] font-bold ${geminiReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${geminiReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{geminiReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><AudioLines size={13} /> ElevenLabs</span><span className={`flex items-center gap-1 text-[10px] font-bold ${elevenReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${elevenReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{elevenReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> fal.ai</span><span className={`text-[10px] font-bold ${providerStatus.fal ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.fal ? 'KEY SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Replicate</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.replicate ? 'KEY SET' : 'NOT SET'}</span></div></div></div><button onClick={() => setSettingsOpen(true)} className="glass-button w-full justify-start !rounded-2xl !py-3"><Settings size={16} /> API Settings <KeyRound size={14} className="ml-auto text-white/35" /></button><div className="px-2 pt-1 text-center text-[9px] text-white/25">MUJABOT STUDIO · v1.1.0</div></div>
           </aside>
         </>}
 
         <main className={`min-w-0 flex-1 ${embedMode ? 'px-3 py-4 sm:px-6 sm:py-6' : 'px-4 pb-10 pt-5 sm:px-6 md:py-8 md:pr-8 lg:px-8'}`}>
           {embedMode && <div className="glass-panel mb-5 flex flex-col gap-4 rounded-[24px] p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="brand-mark flex h-10 w-10 items-center justify-center rounded-xl text-white"><Volume2 size={19} /></div><div><div className="font-display text-lg font-extrabold">MUJA<span className="text-lime-300">BOT</span></div><p className="text-[9px] tracking-[.1em] text-white/40">Mujahiid | MujaBot</p></div></div><div className="flex flex-wrap gap-1.5">{NAV_ITEMS.map((item) => <button key={item.id} onClick={() => switchTab(item.id)} className={`rounded-xl border px-3 py-2 text-[10px] font-bold transition ${activeTab === item.id ? 'border-emerald-300/30 bg-emerald-400/15 text-emerald-100' : 'border-white/10 bg-white/[.03] text-white/45 hover:bg-white/[.07]'}`}>{item.label.replace('App ', '')}</button>)}</div><button onClick={() => setSettingsOpen(true)} className="glass-button !rounded-xl !px-3 !py-2 !text-xs"><Settings size={14} /> API</button></div>}
 
-          <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.24em] text-emerald-300/75"><span className="h-1.5 w-1.5 rounded-full bg-lime-300 shadow-[0_0_12px_rgba(163,230,53,.8)]" /> MUJABOT CREATIVE WORKSPACE</div><h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-[38px]">{activeItem.label}</h1><p className="mt-1.5 text-sm text-white/45">{activeTab === 'description' ? 'Ubah gambar referensi menjadi deskripsi visual yang detail.' : activeTab === 'generate' ? 'Wujudkan prompt menjadi visual dengan bantuan Gemini.' : activeTab === 'pose' ? 'Eksplorasi pose dan sudut kamera dalam satu sesi.' : 'Bangun voice-over dari teks dengan dua mesin suara AI.'}</p></div><div className="flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/[.035] px-3 py-2 text-[10px] font-semibold text-white/45 sm:self-auto"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_9px_rgba(52,211,153,.9)]" /> WORKSPACE READY <span className="mx-1 text-white/15">/</span> <span className="text-emerald-100/70">{activeTab.toUpperCase()}</span></div></header>
+          <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.24em] text-emerald-300/75"><span className="h-1.5 w-1.5 rounded-full bg-lime-300 shadow-[0_0_12px_rgba(163,230,53,.8)]" /> MUJABOT CREATIVE WORKSPACE</div><h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-[38px]">{activeItem.label}</h1><p className="mt-1.5 text-sm text-white/45">{activeTab === 'description' ? 'Ubah gambar referensi menjadi deskripsi visual yang detail.' : activeTab === 'generate' ? 'Pilih fal.ai, Replicate, atau Gemini untuk membuat visual.' : activeTab === 'pose' ? 'Eksplorasi pose dan sudut kamera dalam satu sesi.' : 'Bangun voice-over dari teks dengan dua mesin suara AI.'}</p></div><div className="flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/[.035] px-3 py-2 text-[10px] font-semibold text-white/45 sm:self-auto"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_9px_rgba(52,211,153,.9)]" /> WORKSPACE READY <span className="mx-1 text-white/15">/</span> <span className="text-emerald-100/70">{activeTab.toUpperCase()}</span></div></header>
 
           {activeTab === 'description' && <ModuleDescription image={descriptionImage} setImage={setDescriptionImage} prompt={descriptionPrompt} setPrompt={setDescriptionPrompt} apiKey={geminiKey} loading={descriptionLoading} setLoading={setDescriptionLoading} toast={addToast} sendToGenerate={sendToGenerate} />}
-          {activeTab === 'generate' && <ModuleGenerate image={generateImageRef} setImage={setGenerateImageRef} prompt={generatePrompt} setPrompt={setGeneratePrompt} apiKey={geminiKey} toast={addToast} model={imageModel} setModel={setImageModel} />}
-          {activeTab === 'pose' && <ModulePose image={poseImage} setImage={setPoseImage} apiKey={geminiKey} toast={addToast} />}
+          {activeTab === 'generate' && <ModuleGenerate image={generateImageRef} setImage={setGenerateImageRef} prompt={generatePrompt} setPrompt={setGeneratePrompt} apiKey={geminiKey} toast={addToast} provider={imageProvider} setProvider={setImageProvider} model={imageModel} setModel={setImageModel} providerStatus={providerStatus} />}
+          {activeTab === 'pose' && <ModulePose image={poseImage} setImage={setPoseImage} apiKey={geminiKey} toast={addToast} provider={imageProvider} setProvider={setImageProvider} model={imageModel} setModel={setImageModel} providerStatus={providerStatus} />}
           {activeTab === 'tts' && <ModuleTTS apiKey={geminiKey} elevenKey={elevenKey} toast={addToast} />}
 
-          <footer className="mt-8 flex flex-col gap-2 border-t border-white/[.07] pt-4 text-[10px] text-white/25 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} MUJABOT · Mujahiid | MujaBot</span><span>Direct API mode · Key tersimpan di browser ini</span></footer>
+          <footer className="mt-8 flex flex-col gap-2 border-t border-white/[.07] pt-4 text-[10px] text-white/25 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} MUJABOT · Mujahiid | MujaBot</span><span>Multi-provider image · Server-side API keys</span></footer>
         </main>
       </div>
 
-      <ApiSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} geminiKey={geminiKey} elevenKey={elevenKey} onSave={saveKeys} toast={addToast} />
+      <ApiSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} geminiKey={geminiKey} elevenKey={elevenKey} onSave={saveKeys} toast={addToast} providerStatus={providerStatus} />
       <ToastStack toasts={toasts} removeToast={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
     </div>
   );

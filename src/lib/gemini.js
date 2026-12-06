@@ -84,7 +84,7 @@ export async function generateDescription(apiKey, image) {
   const prompt = `Analisis gambar referensi yang dilampirkan dan tulis satu deskripsi visual yang sangat kaya, rinci, akurat, dan siap dipakai sebagai prompt generasi gambar.\n\nATURAN WAJIB:\n1. Mulai langsung dengan penyebutan subjek utama, lalu sisipkan tag persis "(gambar referensi)" tepat setelah penyebutan subjek utama. Contoh pola: "Seorang model (gambar referensi) ...".\n2. Jangan menulis judul, pengantar, penjelasan, sapaan, atau kalimat percakapan.\n3. Jelaskan pakaian dan aksesori, warna, bahan, detail potongan, pose tubuh, posisi tangan dan kaki, gestur, arah pandangan, ekspresi wajah, pencahayaan, bayangan, sudut dan framing kamera, komposisi, latar/lingkungan, suasana, serta detail visual penting lain.\n4. DILARANG menyebut atau menebak etnis, ras, warna kulit sebagai identitas, gaya/rambut, warna rambut, bentuk kepala, atau struktur/bentuk wajah. Untuk wajah, hanya jelaskan ekspresi.\n5. Jangan menambahkan detail yang tidak terlihat. Gunakan bahasa Indonesia yang natural, deskriptif, dan presisi.\n6. Keluarkan hanya deskripsi final, tanpa bullet dan tanpa catatan tambahan.`;
   const result = await generateContent({
     apiKey,
-    model: 'gemini-3.5-flash-lite',
+    model: 'gemini-3.1-flash-lite',
     parts: [imageInput, { text: prompt }],
     generationConfig: { temperature: 0.45, maxOutputTokens: 1300 },
   });
@@ -144,7 +144,7 @@ export async function planPoses(apiKey, image, count, scene) {
   const prompt = `Buat tepat ${count} rencana prompt gambar yang berbeda untuk menghasilkan variasi pose dan kamera dari subjek pada gambar referensi.\n\nDaftar angle kamera yang harus dipakai, usahakan tidak mengulang sebelum semua terpakai: ${angles.join(', ')}.\n\nInstruksi scene tambahan: ${scene?.trim() || 'Pertahankan suasana dan lingkungan yang serasi dengan gambar referensi.'}\n\nSetiap prompt wajib: (a) menjaga subjek yang sama dan konsistensi pakaian, aksesori, warna, bahan, dan detail identitas visual; (b) mengubah pose/gestur dan framing sesuai angle; (c) menyebut instruksi kamera dengan jelas; (d) mempertahankan latar dan pencahayaan kecuali instruksi scene meminta perubahan; (e) tidak menyebut atau mengubah etnis/ras, gaya atau warna rambut, bentuk kepala, maupun struktur wajah; ekspresi wajah boleh dijelaskan secara netral; (f) tidak menambahkan objek yang tidak diminta.\n\nKembalikan JSON sesuai schema. Jangan sertakan markdown atau teks di luar JSON.`;
   const result = await generateContent({
     apiKey,
-    model: 'gemini-3.5-flash-lite',
+    model: 'gemini-3.1-flash-lite',
     parts: [ref, { text: prompt }],
     generationConfig: {
       temperature: 0.7,
@@ -174,7 +174,7 @@ export async function planPoses(apiKey, image, count, scene) {
 export async function generateGeminiSpeech(apiKey, text, voiceName, style) {
   const result = await generateContent({
     apiKey,
-    model: 'gemini-2.5-flash-preview-tts',
+    model: 'gemini-3.1-flash-tts-preview',
     parts: [{ text: `${style?.trim() ? `Instruksi gaya bicara: ${style.trim()}\n\n` : ''}Bacakan teks berikut secara alami dalam bahasa Indonesia. Jangan menambahkan kata atau kalimat lain:\n${text}` }],
     generationConfig: {
       responseModalities: ['AUDIO'],
@@ -192,7 +192,7 @@ export async function generateGeminiSpeech(apiKey, text, voiceName, style) {
 export async function generateAutoScript(apiKey, topic) {
   const result = await generateContent({
     apiKey,
-    model: 'gemini-3.5-flash-lite',
+    model: 'gemini-3.1-flash-lite',
     parts: [{ text: `Tulis naskah voice-over bahasa Indonesia yang natural, enak didengar, dan siap dibacakan. Topik/kata kunci: ${topic}. Buat alur pembuka, isi, dan penutup yang mengalir. Jangan menambahkan judul atau penjelasan tentang proses penulisan. Panjang sekitar 100–160 kata, kecuali topik sangat sederhana.` }],
     generationConfig: { temperature: 0.8, maxOutputTokens: 650 },
   });
