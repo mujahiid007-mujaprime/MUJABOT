@@ -46,9 +46,19 @@ async function readResponse(response) {
 export async function generateImageWithProvider({ provider, model, apiKey, prompt, image }) {
   if (!prompt?.trim()) throw new Error('Tuliskan prompt gambar terlebih dahulu.');
   if (provider === 'gemini') return generateImage(apiKey, model || 'gemini-3.1-flash-image-preview', prompt, image);
-  if (!['fal', 'replicate'].includes(provider)) throw new Error('Penyedia gambar tidak dikenal.');
+  if (!['fal', 'replicate', 'huggingface'].includes(provider)) throw new Error('Penyedia gambar tidak dikenal.');
 
   const imageDataUrl = await compressReference(image);
+  if (provider === 'huggingface') {
+    const response = await fetch('/api/image/huggingface', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, prompt: prompt.trim(), imageDataUrl }),
+    });
+    const payload = await readResponse(response);
+    if (!payload.imageDataUrl) throw new Error('Hugging Face tidak mengembalikan gambar.');
+    return payload.imageDataUrl;
+  }
   const submitResponse = await fetch('/api/image/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
