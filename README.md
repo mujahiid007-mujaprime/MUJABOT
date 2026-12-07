@@ -5,7 +5,7 @@ Aplikasi SPA React + Vite untuk deskripsi gambar, generasi gambar, multi-angle p
 ## Fitur
 
 - App Deskripsi: ekstraksi prompt visual dari gambar menggunakan Gemini 3.1 Flash-Lite.
-- App Generate Gambar: multi-provider image-to-image / text-to-image dengan fal.ai FLUX.3 Klein, Replicate FLUX Schnell / Kontext Pro, atau Gemini 3.1 Flash Image / Gemini 3 Pro Image.
+- App Generate Gambar: multi-provider image-to-image / text-to-image dengan fal.ai FLUX.3 Klein, Replicate FLUX Schnell / Kontext Pro, Hugging Face FLUX, NexRouter Images API, atau Gemini 3.1 Flash Image / Gemini 3 Pro Image.
 - App Studio Pose: perencanaan prompt JSON menggunakan Gemini 3.1 Flash-Lite lalu pembuatan beberapa pose paralel dengan provider gambar pilihan, regenerasi per kartu, lightbox, dan ekspor ZIP.
 - App TTS: Gemini 3.1 Flash TTS Preview ke WAV dan ElevenLabs ke MP3, plus voice manager.
 - Input gambar universal: file picker, drag & drop, dan paste dari clipboard.
@@ -39,8 +39,18 @@ Untuk mengaktifkan provider gambar, tambahkan secret berikut di Vercel → Proje
 
    - `FAL_KEY` untuk fal.ai
    - `REPLICATE_API_TOKEN` untuk Replicate
+   - `HUGGINGFACE_API_TOKEN` untuk Hugging Face
+   - `NEXROUTER_API_KEY` untuk NexRouter
 
-   Gemini untuk analisis/deskripsi dan TTS masih menggunakan key yang diisi pada API Settings browser. fal.ai dan Replicate dipanggil melalui Vercel Functions agar key provider gambar tidak terekspos di browser.
+   Gemini untuk analisis/deskripsi dan TTS masih menggunakan key yang diisi pada API Settings browser. fal.ai, Replicate, Hugging Face, dan NexRouter dipanggil melalui Vercel Functions agar secret provider gambar tidak terekspos di browser.
+
+## NexRouter
+
+1. Tambahkan `NEXROUTER_API_KEY` pada Vercel → Project → Settings → Environment Variables untuk Production, Preview, dan Development sesuai kebutuhan.
+2. Redeploy project agar Vercel Functions membaca secret terbaru.
+3. Buka App Generate Gambar atau App Studio Pose, pilih provider NexRouter, lalu masukkan ID model gambar dari katalog NexRouter. Jika endpoint katalog dapat diakses, ID model yang cocok akan muncul sebagai saran pada input.
+4. MUJABOT memanggil `https://api.nexrouter.ai/v1/images/generations` untuk text-to-image dan `/v1/images/edits` untuk gambar referensi. Tidak semua model yang tampil di katalog mendukung kedua endpoint; pilih model dengan dukungan Images.
+5. Label `KEY SET` pada API Status berarti secret ditemukan di Environment Variables, bukan bukti bahwa token, saldo, atau model tertentu sudah teruji.
 
 ## Mode embed
 
@@ -64,6 +74,7 @@ ElevenLabs sendiri menyarankan agar API Key tidak diekspos pada kode sisi klien.
 - Gemini Generate Gambar: `gemini-3.1-flash-image-preview` atau `gemini-3-pro-image-preview`.
 - fal.ai: `blackforestlabs/flux-3/klein` (otomatis memilih text-to-image atau edit-image).
 - Replicate: `black-forest-labs/flux-schnell` (text-to-image) dan `black-forest-labs/flux-kontext-pro` (image-to-image).
+- NexRouter: model gambar dipilih menggunakan ID dari katalog akun NexRouter; MUJABOT memakai `/v1/images/generations` untuk text-to-image dan `/v1/images/edits` untuk foto referensi.
 - Gemini TTS: `gemini-3.1-flash-tts-preview`.
 - ElevenLabs: `eleven_multilingual_v2` ke output `mp3_44100_128`.
 

@@ -46,9 +46,20 @@ async function readResponse(response) {
 export async function generateImageWithProvider({ provider, model, apiKey, prompt, image }) {
   if (!prompt?.trim()) throw new Error('Tuliskan prompt gambar terlebih dahulu.');
   if (provider === 'gemini') return generateImage(apiKey, model || 'gemini-3.1-flash-image-preview', prompt, image);
-  if (!['fal', 'replicate', 'huggingface'].includes(provider)) throw new Error('Penyedia gambar tidak dikenal.');
+  if (!['fal', 'replicate', 'huggingface', 'nexrouter'].includes(provider)) throw new Error('Penyedia gambar tidak dikenal.');
 
   const imageDataUrl = await compressReference(image);
+  if (provider === 'nexrouter') {
+    if (!model?.trim()) throw new Error('Masukkan ID model gambar NexRouter dari katalog model akunmu.');
+    const response = await fetch('/api/image/nexrouter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: model.trim(), prompt: prompt.trim(), imageDataUrl }),
+    });
+    const payload = await readResponse(response);
+    if (!payload.imageDataUrl) throw new Error('NexRouter tidak mengembalikan gambar.');
+    return payload.imageDataUrl;
+  }
   if (provider === 'huggingface') {
     const response = await fetch('/api/image/huggingface', {
       method: 'POST',
