@@ -1,6 +1,26 @@
 {
   "rewrites": [
     {
+      "source": "/api/image/generate",
+      "destination": "/api/image?handler=generate"
+    },
+    {
+      "source": "/api/image/huggingface",
+      "destination": "/api/image?handler=huggingface"
+    },
+    {
+      "source": "/api/image/nexrouter",
+      "destination": "/api/image?handler=nexrouter"
+    },
+    {
+      "source": "/api/image/poll",
+      "destination": "/api/image?handler=poll"
+    },
+    {
+      "source": "/api/image/providers",
+      "destination": "/api/image?handler=providers"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
@@ -42,6 +62,9 @@
       "maxDuration": 30
     },
     "api/nexabot/image-async-download.js": {
+      "maxDuration": 60
+    },
+    "api/image.js": {
       "maxDuration": 60
     }
   }
