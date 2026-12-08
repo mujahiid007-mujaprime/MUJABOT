@@ -81,6 +81,6 @@ ElevenLabs sendiri menyarankan agar API Key tidak diekspos pada kode sisi klien.
 Ketersediaan model, akses API, kuota, dan biaya mengikuti akun serta kebijakan provider dan dapat berubah. Periksa halaman harga/model resmi sebelum menjalankan batch besar.
 
 
-## Nexabot (v1.4.0)
+## Nexabot (v1.4.1)
 
 Lihat [`PANDUAN-AKTIVASI-NEXABOT.md`](./PANDUAN-AKTIVASI-NEXABOT.md) untuk menambahkan `NEXA_API_KEY` di Vercel, menggunakan Nano Banana Pro 2.1 untuk gambar, dan Omni Flash 1.2 untuk video.

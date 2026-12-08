@@ -50,6 +50,27 @@ export async function generateImageWithProvider({ provider, model, apiKey, promp
 
   const imageDataUrl = await compressReferenceImage(image);
   if (provider === 'nexabot') {
+    if (model === 'omni_flash_img') {
+      if (image) throw new Error('Omni Flash Image hanya mendukung prompt teks. Pilih Nano Banana Pro 2.1 untuk foto referensi.');
+      const submitResponse = await fetch('/api/nexabot/image-async', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: prompt.trim(), aspect: 1 }),
+      });
+      const submitted = await readResponse(submitResponse);
+      if (!submitted.jobId) throw new Error('Nexabot Omni Flash tidak mengembalikan job_id.');
+      const startedAt = Date.now();
+      while (Date.now() - startedAt < 8 * 60 * 1000) {
+        await sleep(3000);
+        const pollResponse = await fetch(`/api/nexabot/job-status?id=${encodeURIComponent(submitted.jobId)}`, { cache: 'no-store' });
+        const statusPayload = await readResponse(pollResponse);
+        const job = statusPayload.job;
+        if (!job) throw new Error('Respons status Nexabot tidak berisi data job.');
+        if (job.status === 'done') return `/api/nexabot/image-async-download?id=${encodeURIComponent(submitted.jobId)}&inline=1`;
+        if (job.status === 'failed') throw new Error(job.error || 'Nexabot Omni Flash gagal membuat gambar.');
+      }
+      throw new Error(`Pembuatan gambar Omni Flash masih berjalan. Job ID: ${submitted.jobId}. Coba periksa kembali beberapa saat lagi.`);
+    }
     const response = await fetch('/api/nexabot/image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

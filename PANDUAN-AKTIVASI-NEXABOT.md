@@ -1,4 +1,4 @@
-# Aktivasi Nexabot di MUJABOT v1.4.0
+# Aktivasi Nexabot di MUJABOT v1.4.1
 
 Dokumentasi ini dibuat berdasarkan screenshot dokumentasi Nexabot yang disediakan pengguna pada 8 Desember 2026.
 
@@ -99,3 +99,15 @@ Status ini tidak membuat generate gambar/video dan tidak memotong kredit.
 - Generate gambar UI memakai satu foto referensi, walaupun endpoint Nexabot mendukung sampai 10.
 - Output image URL harus berasal dari `nexabot.id` atau subdomainnya agar proxy download diizinkan.
 - Tes menggunakan API Key asli dan deployment Production harus dilakukan setelah `NEXA_API_KEY` dipasang di Vercel.
+
+
+## Perbaikan v1.4.1: image fallback dan status
+
+- Nano Banana Pro 2.1 tetap memakai `POST /api/v1/image` (sinkron, menerima hingga 10 referensi). Jika upstream mengembalikan HTTP 503, MUJABOT mencoba ulang maksimal dua kali karena dokumentasi menyatakan 503 tidak memotong kredit.
+- Studio Pose dengan Nexabot diproses satu per satu, bukan paralel, agar tidak membanjiri image engine yang sinkron.
+- Alternatif text-to-image tersedia melalui Omni Flash 1.2: `POST /api/v1/api` dengan `mode: "img"`, `prompt`, dan `aspect` numerik (1 = 1:1, 2 = 16:9, 5 = 9:16). Respons asynchronous dipantau lewat `GET /api/v1/jobs/:id` dan hasil JPG diambil dari `GET /api/v1/jobs/:id/download`. Mode ini tidak menerima foto referensi.
+- Status sidebar menampilkan `KEY VALID`, bukan `ACTIVE`, karena validasi token/saldo tidak menjamin image engine sedang tersedia.
+
+## Remove Watermark
+
+Dokumentasi publik Nexabot yang diberikan berisi 18 endpoint dan tidak mencantumkan endpoint remove-watermark. Tombol Remove Watermark pada dashboard Nexabot belum tersedia sebagai endpoint REST publik pada dokumentasi tersebut. MUJABOT menandainya sebagai belum tersedia; jangan menganggap endpoint download biasa menghapus watermark. Untuk fitur yang benar-benar bekerja, diperlukan endpoint resmi Nexabot atau integrasi layanan remover pihak ketiga yang disetujui pengguna.

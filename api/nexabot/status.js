@@ -25,15 +25,19 @@ export default async function handler(req, res) {
     if (creditResponse.status === 401 || imageResponse.status === 401) {
       return sendJson(res, 200, { configured: true, reachable: false, status: 'invalid_key', error: 'Nexabot menolak API Key. Periksa token di Vercel.' });
     }
-    const reachable = creditResponse.ok && credit?.ok !== false;
+    const keyValid = creditResponse.ok && credit?.ok !== false;
+    const imageModelInfoAvailable = imageResponse.ok && image?.ok !== false && image?.available === true;
     return sendJson(res, 200, {
       configured: true,
-      reachable,
-      status: reachable ? 'active' : 'unavailable',
+      reachable: keyValid,
+      status: keyValid ? 'key_valid' : 'unavailable',
       credit: typeof credit?.credit === 'number' ? credit.credit : null,
-      imageCreditCost: typeof image?.credit_cost === 'number' ? image.credit_cost : null,
+      imageCreditCost: typeof image?.credit_cost === 'number' ? image.credit_cost : (typeof credit?.image_credit_cost === 'number' ? credit.image_credit_cost : null),
       imageModel: image?.model_label || 'Nano Banana Pro 2.1',
-      error: reachable ? null : 'Nexabot belum dapat dihubungi. Periksa koneksi atau dokumentasi API.',
+      imageModelAvailable: imageModelInfoAvailable,
+      imageEngineLiveCheck: false,
+      note: 'KEY VALID berarti token dan endpoint saldo diterima. Ini bukan tes generasi langsung; engine gambar dapat sementara 503 saat request.',
+      error: keyValid ? null : 'Nexabot belum dapat memvalidasi API Key atau saldo. Periksa token dan koneksi API.',
     });
   } catch (error) {
     return sendJson(res, 200, {

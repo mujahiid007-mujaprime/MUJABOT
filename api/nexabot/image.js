@@ -26,7 +26,8 @@ function providerError(status, payload) {
   if (status === 402) return 'Kredit Nexabot tidak mencukupi. Periksa saldo API Nexabot.';
   if (status === 403) return 'API Key Nexabot tidak memiliki izin untuk endpoint gambar.';
   if (status === 429) return 'Batas permintaan Nexabot tercapai. Tunggu sebentar sebelum mencoba lagi.';
-  if (status === 503 || status === 502) return 'Mesin gambar Nexabot sedang tidak tersedia. Kredit tidak akan dipotong jika layanan gagal.';
+  if (status === 502) return typeof detail === 'string' ? detail.slice(0, 450) : 'Generasi Nexabot gagal (HTTP 502). Kemungkinan prompt ditolak filter keamanan, engine sibuk, atau proses upstream timeout; dokumentasi menyatakan kredit dikembalikan jika generasi gagal.';
+  if (status === 503) return 'Image engine Nano Banana Nexabot sedang tidak tersedia (HTTP 503). Dokumentasi Nexabot menyatakan tidak ada kredit yang dipotong. Coba lagi beberapa saat atau pilih Omni Flash 1.2 · Image.';
   return typeof detail === 'string' ? detail.slice(0, 450) : `Nexabot merespons HTTP ${status}.`;
 }
 
@@ -54,16 +55,31 @@ export default async function handler(req, res) {
       ...(image ? { images: [image.dataUrl] } : {}),
     };
 
-    // Nexabot image generation is synchronous and usually takes 30–60 seconds.
-    const response = await fetch(`${BASE_URL}/api/v1/image`, {
-      method: 'POST',
-      headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(225_000),
-    });
-    const payload = await response.json().catch(() => ({}));
+    // Nano Banana Pro 2.1 is synchronous (~30–60s). Nexabot documents HTTP 503
+    // as a no-charge temporary engine outage, so retry only 503 responses.
+    // Do not retry timeouts or 502 safety/generation failures to avoid duplicate work.
+    let response;
+    let payload = {};
+    const retryDelays = [0, 1800, 4200];
+    for (let attempt = 0; attempt < retryDelays.length; attempt += 1) {
+      if (retryDelays[attempt]) await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+      response = await fetch(`${BASE_URL}/api/v1/image`, {
+        method: 'POST',
+        headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(70_000),
+      });
+      payload = await response.json().catch(() => ({}));
+      if (response.status !== 503 || attempt === retryDelays.length - 1) break;
+    }
     if (!response.ok || payload?.ok === false) {
-      return sendJson(res, response.status || 502, { error: providerError(response.status, payload), refunded: Boolean(payload?.refunded) });
+      return sendJson(res, response.status || 502, {
+        error: providerError(response.status, payload),
+        refunded: Boolean(payload?.refunded),
+        noCharge: response.status === 503,
+        upstreamStatus: response.status || 502,
+        retryable: response.status === 503 || response.status === 429,
+      });
     }
 
     const imageUrl = payload?.image?.url;
