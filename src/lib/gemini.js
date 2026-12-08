@@ -118,7 +118,8 @@ function sanitizePoseText(value = '') {
   return String(value)
     .replace(/\bintimate\b/gi, 'natural')
     .replace(/\b(sensual|sexy|seductive|provocative|suggestive)\b/gi, 'professional')
-    .replace(/\b(close[ -]?up)\b/gi, 'head-and-shoulders framing')
+    .replace(/\bhead[ -]and[ -]shoulders\b/gi, 'upper-body portrait')
+    .replace(/\bclose[ -]?up\b/gi, 'upper-body portrait framing')
     .replace(/\b(erotic|nude|naked|lingerie|underwear)\b/gi, 'fully clothed')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -129,7 +130,7 @@ export async function planPoses(apiKey, image, count, scene) {
   if (!ref) throw new Error('Masukkan gambar referensi terlebih dahulu.');
   const angles = [
     'Eye-Level', 'Low Angle', 'High Angle', 'Dutch Angle', 'Over-the-Shoulder',
-    'Close-Up', 'Medium Shot', 'Full Body', 'Three-Quarter View', 'Side Profile',
+    'Upper-Body Portrait', 'Medium Shot', 'Full Body', 'Three-Quarter View', 'Side Profile',
   ];
   const schema = {
     type: 'OBJECT',
@@ -151,7 +152,7 @@ export async function planPoses(apiKey, image, count, scene) {
     },
     required: ['poses'],
   };
-  const prompt = `Buat tepat ${count} rencana prompt gambar yang berbeda untuk menghasilkan variasi pose dan kamera dari subjek pada gambar referensi.\n\nDaftar angle kamera yang harus dipakai, usahakan tidak mengulang sebelum semua terpakai: ${angles.join(', ')}.\n\nInstruksi scene tambahan: ${sanitizePoseText(scene?.trim() || 'Pertahankan suasana dan lingkungan yang serasi dengan gambar referensi.')}\n\nSetiap prompt wajib: (a) menjaga subjek yang sama dan konsistensi pakaian, aksesori, warna, bahan, dan detail identitas visual; (b) mengubah pose/gestur dan framing sesuai angle dengan bahasa yang netral; (c) menyebut instruksi kamera dengan jelas; (d) mempertahankan latar dan pencahayaan kecuali instruksi scene meminta perubahan; (e) tidak menyebut atau mengubah etnis/ras, gaya atau warna rambut, bentuk kepala, maupun struktur wajah; ekspresi wajah boleh dijelaskan secara netral; (f) tidak menambahkan objek yang tidak diminta; (g) mempertahankan pakaian tetap sopan dan tidak mengubahnya menjadi terbuka atau transparan; (h) menghindari deskripsi sensual, seksual, sugestif, atau pose yang menonjolkan bagian tubuh; gunakan gaya editorial/katalog yang profesional dan wajar; (i) jangan gunakan kata 'intimate', 'sensual', 'sexy', 'seductive', atau 'provocative'; untuk framing dekat gunakan istilah 'head-and-shoulders portrait'.\n\nKembalikan JSON sesuai schema. Jangan sertakan markdown atau teks di luar JSON.`;
+  const prompt = `Buat tepat ${count} rencana prompt gambar yang berbeda untuk menghasilkan variasi pose dan kamera dari subjek pada gambar referensi.\n\nDaftar angle kamera yang harus dipakai, usahakan tidak mengulang sebelum semua terpakai: ${angles.join(', ')}.\n\nInstruksi scene tambahan: ${sanitizePoseText(scene?.trim() || 'Pertahankan suasana dan lingkungan yang serasi dengan gambar referensi.')}\n\nSetiap prompt wajib: (a) menjaga subjek yang sama dan konsistensi pakaian, aksesori, warna, bahan, dan detail identitas visual; (b) mengubah pose/gestur dan framing sesuai angle dengan bahasa yang netral; (c) menyebut instruksi kamera dengan jelas; (d) mempertahankan latar dan pencahayaan kecuali instruksi scene meminta perubahan; (e) tidak menyebut atau mengubah etnis/ras, gaya atau warna rambut, bentuk kepala, maupun struktur wajah; ekspresi wajah boleh dijelaskan secara netral; (f) tidak menambahkan objek yang tidak diminta; (g) mempertahankan pakaian tetap sopan dan tidak mengubahnya menjadi terbuka atau transparan; (h) menghindari deskripsi sensual, seksual, sugestif, atau pose yang menonjolkan bagian tubuh; gunakan gaya editorial/katalog yang profesional dan wajar; (i) jangan gunakan kata 'intimate', 'sensual', 'sexy', 'seductive', atau 'provocative'; untuk framing dekat gunakan istilah 'upper-body portrait'.\n\nKembalikan JSON sesuai schema. Jangan sertakan markdown atau teks di luar JSON.`;
   const result = await generateContent({
     apiKey,
     model: 'gemini-3.1-flash-lite',

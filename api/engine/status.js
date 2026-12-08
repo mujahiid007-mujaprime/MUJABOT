@@ -39,7 +39,7 @@ export default async function handler(req, res) {
       imageModel: image?.model_label || 'Nano Banana Pro 2.1',
       imageModelAvailable: imageModelInfoAvailable,
       imageEngineLiveCheck: false,
-      note: 'KEY VALID berarti token dan endpoint saldo diterima. Ini bukan tes generasi langsung; engine gambar dapat sementara 503 saat request.',
+      note: 'CONNECTED berarti token dan endpoint saldo diterima. Ini bukan tes generasi langsung; mesin gambar dapat sementara tidak tersedia saat request.',
       error: keyValid ? null : 'MUJABOT AI belum dapat memvalidasi API Key atau saldo. Periksa token dan koneksi API.',
     });
   } catch (error) {

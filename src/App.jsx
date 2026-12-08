@@ -12,7 +12,7 @@ import {
   generateGeminiSpeech, generateImage, planPoses, testElevenLabsKey, testGeminiKey,
 } from './lib/gemini.js';
 import { createObjectUrl, downloadBlob, pcmToWavBlob, revokeObjectUrl } from './lib/audio.js';
-import { compressReferenceImage as compressReferenceImageForVideo, generateImageWithProvider } from './lib/imageProviders.js';
+import { compressReferenceImage as compressReferenceImageForVideo, generateImageWithFallback } from './lib/imageProviders.js';
 
 const STORAGE = {
   gemini: 'gemini_api_key',
@@ -61,7 +61,6 @@ const DEFAULT_IMAGE_MODELS = {
   nexrouter: '',
   engine: 'nano_banana_pro_2_1',
 };
-const PROVIDER_LABELS = { fal: 'fal.ai', replicate: 'Replicate', gemini: 'Google Gemini', huggingface: 'Hugging Face', nexrouter: 'NexRouter', engine: 'MUJABOT AI' };
 
 const GEMINI_VOICES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus'];
 const ELEVEN_VOICES = [
@@ -200,10 +199,10 @@ function ImageProviderSelector({ provider, setProvider, model, setModel, provide
   const isNexRouter = provider === 'nexrouter';
   const isEngineProvider = provider === 'engine';
   const currentModel = isNexRouter ? model : (options.some((item) => item.id === model) ? model : options[0].id);
-  const statusText = provider === 'gemini' ? 'Gunakan Gemini API Key di API Settings.' : providerStatus[provider] ? 'Secret terdeteksi di server Vercel.' : 'Secret API belum dipasang di Vercel.';
+  const statusText = provider === 'gemini' ? 'Gunakan Gemini API Key di API Settings.' : providerStatus[provider] ? 'Secret tersedia di server; saldo dan akses model belum diuji.' : 'Secret API belum dipasang di Vercel.';
   return (
     <div className="mt-4 rounded-2xl border border-white/10 bg-black/20 p-3.5 sm:p-4">
-      <div className="mb-3 flex items-center justify-between gap-2"><span className="text-xs font-bold text-white/75">Penyedia AI gambar</span><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${provider === 'gemini' || providerStatus[provider] ? 'bg-emerald-300/10 text-emerald-200' : 'bg-amber-300/10 text-amber-200'}`}>{provider === 'gemini' ? 'CLIENT KEY' : providerStatus[provider] ? 'KEY SET' : 'SETUP NEEDED'}</span></div>
+      <div className="mb-3 flex items-center justify-between gap-2"><span className="text-xs font-bold text-white/75">Penyedia AI gambar</span><span className={`rounded-full px-2 py-1 text-[9px] font-bold ${provider === 'gemini' || providerStatus[provider] ? 'bg-emerald-300/10 text-emerald-200' : 'bg-amber-300/10 text-amber-200'}`}>{provider === 'gemini' ? 'CLIENT KEY' : providerStatus[provider] ? 'CONFIGURED' : 'SETUP NEEDED'}</span></div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block"><span className="mb-1.5 block text-[10px] font-semibold text-white/40">Provider</span><select value={provider} onChange={(event) => { const next = event.target.value; setProvider(next); setModel(DEFAULT_IMAGE_MODELS[next] ?? ''); }} className="glass-input w-full rounded-xl px-3 py-3 text-xs"><option value="fal" className="bg-[#101a15]">fal.ai</option><option value="replicate" className="bg-[#101a15]">Replicate</option><option value="huggingface" className="bg-[#101a15]">Hugging Face</option><option value="nexrouter" className="bg-[#101a15]">NexRouter</option><option value="engine" className="bg-[#101a15]">MUJABOT AI</option><option value="gemini" className="bg-[#101a15]">Google Gemini</option></select></label>
         {isNexRouter ? (
@@ -370,8 +369,8 @@ function ApiSettingsModal({ open, onClose, geminiKey, elevenKey, onSave, toast, 
 
         <div className="mt-4 rounded-[22px] border border-emerald-300/15 bg-emerald-300/[.045] p-4">
           <div className="mb-3 flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white/85">Image Providers · Server-side</p><p className="mt-1 text-[11px] text-white/40">Penyedia AI gambar memakai secret server-side di Vercel, bukan di browser.</p></div><span className="rounded-full border border-white/10 bg-black/20 px-2.5 py-1 text-[9px] font-bold text-white/45">SECURE ENV</span></div>
-          <div className="grid gap-2 sm:grid-cols-2"><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">fal.ai</span><span className={`text-[10px] font-bold ${providerStatus.fal ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.fal ? 'KEY SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">Replicate</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.replicate ? 'KEY SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">Hugging Face</span><span className={`text-[10px] font-bold ${providerStatus.huggingface ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.huggingface ? 'TOKEN SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">NexRouter</span><span className={`text-[10px] font-bold ${providerStatus.nexrouter ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.nexrouter ? 'KEY SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">MUJABOT AI</span><span className={`text-[10px] font-bold ${engineHealth.reachable ? 'text-emerald-200' : providerStatus.engine ? 'text-lime-200' : 'text-amber-200'}`}>{engineHealth.reachable ? 'KEY VALID' : providerStatus.engine ? 'KEY SET' : 'NOT SET'}</span></div></div>
-          <p className="mt-3 text-[11px] leading-5 text-white/45">Tambahkan <b>FAL_KEY</b>, <b>REPLICATE_API_TOKEN</b>, <b>HUGGINGFACE_API_TOKEN</b>, dan <b>NEXROUTER_API_KEY</b>, serta <b>MUJABOT_ENGINE_KEY</b> dan <b>MUJABOT_ENGINE_BASE_URL</b> melalui Vercel → Project → Settings → Environment Variables, lalu redeploy. Untuk Hugging Face, gunakan token Fine-grained dengan izin Inference Providers. Jangan kirim secret melalui chat atau menyimpannya di localStorage.</p>
+          <div className="grid gap-2 sm:grid-cols-2"><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">fal.ai</span><span className={`text-[10px] font-bold ${providerStatus.fal ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.fal ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">Replicate</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.replicate ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">Hugging Face</span><span className={`text-[10px] font-bold ${providerStatus.huggingface ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.huggingface ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">NexRouter</span><span className={`text-[10px] font-bold ${providerStatus.nexrouter ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.nexrouter ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">MUJABOT AI</span><span className={`text-[10px] font-bold ${engineHealth.reachable ? 'text-emerald-200' : providerStatus.engine ? 'text-lime-200' : 'text-amber-200'}`}>{engineHealth.reachable ? 'CONNECTED' : providerStatus.engine ? 'CONFIGURED' : 'NOT SET'}</span></div></div>
+          <p className="mt-3 text-[11px] leading-5 text-white/45">Tambahkan secret provider melalui Vercel → Project → Settings → Environment Variables, lalu redeploy. Status CONFIGURED hanya menandakan secret ditemukan; status tersebut tidak memeriksa saldo, billing, izin model, atau ketersediaan layanan. Untuk Hugging Face, gunakan token Fine-grained dengan izin Inference Providers. Jangan kirim secret melalui chat atau menyimpannya di localStorage.</p>
           <a href="https://vercel.com/mujahiid-2/mujabot/settings/environment-variables" target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-200 hover:text-emerald-100">Buka Environment Variables <ArrowRight size={13} /></a>
         </div>
 
@@ -430,19 +429,26 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, pro
   }, []);
 
   const runWithProvider = async (providerOverride = provider, modelOverride = model) => {
-    if (providerOverride === 'gemini' && !apiKey) return toast('Masukkan Gemini API Key melalui API Settings.', 'error');
-    if (providerOverride !== 'gemini' && !providerStatus?.[providerOverride]) return toast(`API ${PROVIDER_LABELS[providerOverride] || providerOverride} belum dipasang di Vercel Environment Variables.`, 'error');
-    if (providerOverride === 'replicate' && image && modelOverride === 'black-forest-labs/flux-schnell') return toast('FLUX Schnell hanya untuk prompt teks. Pilih FLUX Kontext Pro untuk memakai foto referensi.', 'error');
-    if (providerOverride === 'replicate' && !image && modelOverride === 'black-forest-labs/flux-kontext-pro') return toast('FLUX Kontext Pro membutuhkan gambar referensi.', 'error');
-    if (providerOverride === 'huggingface' && image && modelOverride === 'black-forest-labs/FLUX.1-schnell') return toast('FLUX.1 Schnell tidak menerima foto referensi. Pilih FLUX.2 Dev.', 'error');
-    if (providerOverride === 'nexrouter' && !modelOverride?.trim()) return toast('Masukkan ID model gambar NexRouter terlebih dahulu.', 'error');
-    if (providerOverride === 'engine' && modelOverride === 'omni_flash_img' && image) return toast('Model alternatif ini hanya mendukung prompt teks. Hapus foto referensi atau pilih model referensi.', 'error');
     if (!prompt.trim()) return toast('Tuliskan prompt gambar terlebih dahulu.', 'error');
     setLoading(true); setOutput(''); setLastError('');
     try {
-      const result = await generateImageWithProvider({ provider: providerOverride, model: modelOverride, apiKey, prompt, image });
-      setOutput(result);
-      toast('Gambar berhasil dibuat.');
+      const result = await generateImageWithFallback({
+        provider: providerOverride,
+        model: modelOverride,
+        apiKey,
+        prompt,
+        image,
+        providerStatus,
+        nexrouterModels,
+      });
+      setOutput(result.imageUrl);
+      if (result.usedFallback) {
+        setProvider(result.provider);
+        setModel(result.model);
+        toast('Gambar berhasil dibuat menggunakan mesin alternatif.');
+      } else {
+        toast('Gambar berhasil dibuat.');
+      }
       return true;
     } catch (error) {
       const message = error.message || 'Gagal membuat gambar.';
@@ -452,12 +458,7 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, pro
     } finally { setLoading(false); }
   };
   const run = () => runWithProvider(provider, model);
-  const tryFalFallback = () => {
-    const fallbackModel = 'blackforestlabs/flux-3/klein';
-    setProvider('fal');
-    setModel(fallbackModel);
-    runWithProvider('fal', fallbackModel);
-  };
+  const retryWithFallback = () => runWithProvider(provider, model);
 
   return (
     <div className="grid gap-5 xl:grid-cols-[.88fr_1.12fr]">
@@ -472,7 +473,7 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, pro
           <ImageProviderSelector provider={provider} setProvider={setProvider} model={model} setModel={setModel} providerStatus={providerStatus} nexrouterModels={nexrouterModels} />
           
           <button onClick={run} disabled={loading || !prompt.trim()} className="primary-button mt-5 w-full">{loading ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />} {loading ? 'Menghasilkan gambar…' : 'Generate Gambar'}</button>
-          {lastError && provider === 'engine' && providerStatus?.fal && /filter keamanan|safety filter|blocked|moderation|content policy/i.test(lastError) && <div className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-300/[.05] p-3"><p className="text-xs font-bold text-amber-100">Model menolak kombinasi prompt atau foto referensi.</p><p className="mt-1 text-[10px] leading-4 text-white/45">Coba mesin gambar alternatif FLUX.3 Klein dengan foto yang sama. Permintaan ini memakai API fal.ai dan dapat dikenakan biaya sesuai akunmu.</p><button onClick={tryFalFallback} disabled={loading} className="glass-button mt-3 w-full !rounded-xl !py-2.5 !text-xs"><RefreshCw size={13} /> Coba FLUX.3 Klein</button></div>}
+          {lastError && <div className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-300/[.05] p-3"><p className="text-xs font-bold text-amber-100">Gambar belum berhasil dibuat.</p><p className="mt-1 whitespace-pre-line text-[10px] leading-4 text-white/50">{lastError}</p><p className="mt-2 text-[10px] leading-4 text-white/40">MUJABOT sudah mencoba provider alternatif yang tersedia. Periksa saldo, izin model, dan status token jika semua percobaan gagal.</p><button onClick={retryWithFallback} disabled={loading} className="glass-button mt-3 w-full !rounded-xl !py-2.5 !text-xs"><RefreshCw size={13} /> Coba lagi dengan fallback otomatis</button></div>}
         </GlassCard>
       </div>
 
@@ -516,45 +517,57 @@ function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, mod
   const generatePose = async (pose, refImage = image, providerOverride = provider, modelOverride = model) => {
     updatePose(pose.id, { status: 'generating', error: '' });
     try {
-      const result = await generateImageWithProvider({ provider: providerOverride, model: modelOverride, apiKey, prompt: pose.prompt, image: refImage });
-      updatePose(pose.id, { status: 'done', image: result, error: '' });
-      return true;
+      const result = await generateImageWithFallback({
+        provider: providerOverride,
+        model: modelOverride,
+        apiKey,
+        prompt: pose.prompt,
+        image: refImage,
+        providerStatus,
+        nexrouterModels,
+      });
+      updatePose(pose.id, { status: 'done', image: result.imageUrl, error: '' });
+      return { success: true, provider: result.provider, model: result.model, usedFallback: result.usedFallback };
     } catch (error) {
       updatePose(pose.id, { status: 'error', error: error.message || 'Gagal menghasilkan pose.' });
-      return false;
+      return { success: false, provider: providerOverride, model: modelOverride, usedFallback: false };
     }
-  };
-
-  const retryPoseWithFal = async (pose) => {
-    const fallbackModel = 'blackforestlabs/flux-3/klein';
-    if (!providerStatus?.fal) return toast('fal.ai belum dikonfigurasi pada server.', 'error');
-    setProvider('fal');
-    setModel(fallbackModel);
-    const success = await generatePose(pose, image, 'fal', fallbackModel);
-    toast(success ? 'Pose berhasil dibuat dengan mesin alternatif.' : 'Mesin alternatif juga gagal. Periksa pesan pada kartu pose.', success ? 'success' : 'error');
   };
 
   const startStudio = async () => {
     if (!image) return toast('Masukkan gambar referensi terlebih dahulu.', 'error');
     if (!apiKey) return toast('Gemini API Key tetap diperlukan untuk merencanakan variasi pose. Isi melalui API Settings.', 'error');
-    if (provider !== 'gemini' && !providerStatus?.[provider]) return toast(`${PROVIDER_LABELS[provider] || provider} belum dipasang di Vercel Environment Variables.`, 'error');
-    if (provider === 'nexrouter' && !model?.trim()) return toast('Masukkan ID model gambar NexRouter terlebih dahulu.', 'error');
-    if (provider === 'replicate' && model !== 'black-forest-labs/flux-kontext-pro') return toast('Studio Pose membutuhkan model image-to-image. Pilih FLUX Kontext Pro di Replicate.', 'error');
-    if (provider === 'huggingface' && model !== 'black-forest-labs/FLUX.2-dev') return toast('Studio Pose membutuhkan model image-to-image. Pilih FLUX.2 Dev di Hugging Face.', 'error');
-    if (provider === 'engine' && model !== 'nano_banana_pro_2_1') return toast('Studio Pose membutuhkan foto referensi. Pilih Nano Banana Pro 2.1, bukan Omni Flash Image.', 'error');
     setPlanning(true); setBatchRunning(false); setPoses([]);
     try {
       const planned = await planPoses(apiKey, image, count, scene);
       const next = planned.map((pose, index) => ({ ...pose, id: makeId(), index, status: 'queued', image: '', error: '' }));
       setPoses(next); setPlanning(false); setBatchRunning(true);
-      // MUJABOT AI's synchronous image endpoint is deliberately serialized to avoid
-      // flooding its image engine with simultaneous requests from a pose batch.
-      if (provider === 'engine') {
-        for (const pose of next) await generatePose(pose, image);
-      } else {
-        await Promise.all(next.map((pose) => generatePose(pose, image)));
+      // Run poses sequentially: this avoids rate-limit spikes and reuses a working
+      // fallback provider for the remaining poses instead of repeating failed calls.
+      let activeProvider = provider;
+      let activeModel = model;
+      let successCount = 0;
+      let fallbackUsed = false;
+      for (const pose of next) {
+        const result = await generatePose(pose, image, activeProvider, activeModel);
+        if (result.success) {
+          successCount += 1;
+          activeProvider = result.provider;
+          activeModel = result.model;
+          fallbackUsed = fallbackUsed || result.usedFallback;
+        }
       }
-      toast('Studio Pose selesai diproses.');
+      if (activeProvider !== provider || activeModel !== model) {
+        setProvider(activeProvider);
+        setModel(activeModel);
+      }
+      if (successCount === 0) {
+        toast('Semua pose gagal dibuat. Baca detail error pada setiap kartu.', 'error');
+      } else if (successCount < next.length) {
+        toast(`${successCount} dari ${next.length} pose berhasil dibuat${fallbackUsed ? ' dengan bantuan mesin alternatif' : ''}.`, 'error');
+      } else {
+        toast(`Semua ${successCount} pose berhasil dibuat${fallbackUsed ? ' menggunakan mesin alternatif' : ''}.`);
+      }
     } catch (error) {
       toast(error.message || 'Gagal merencanakan pose.', 'error');
     } finally { setPlanning(false); setBatchRunning(false); }
@@ -562,14 +575,17 @@ function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, mod
 
   const regenerate = async (pose) => {
     if (!apiKey) return toast('Gemini API Key tetap diperlukan untuk perencanaan pose.', 'error');
-    if (provider !== 'gemini' && !providerStatus?.[provider]) return toast(`${PROVIDER_LABELS[provider] || provider} belum dipasang di Vercel Environment Variables.`, 'error');
-    if (provider === 'nexrouter' && !model?.trim()) return toast('Masukkan ID model gambar NexRouter terlebih dahulu.', 'error');
-    if (provider === 'replicate' && model !== 'black-forest-labs/flux-kontext-pro') return toast('Studio Pose membutuhkan FLUX Kontext Pro untuk memakai foto referensi.', 'error');
-    if (provider === 'huggingface' && model !== 'black-forest-labs/FLUX.2-dev') return toast('Studio Pose membutuhkan FLUX.2 Dev untuk memakai foto referensi.', 'error');
-    if (provider === 'engine' && model !== 'nano_banana_pro_2_1') return toast('Studio Pose membutuhkan Nano Banana Pro 2.1 untuk memakai foto referensi.', 'error');
     if (pose.status === 'generating') return;
-    const success = await generatePose(pose, image);
-    toast(success ? 'Regenerasi pose selesai.' : 'Regenerasi pose gagal. Periksa pesan pada kartu.', success ? 'success' : 'error');
+    const result = await generatePose(pose, image);
+    if (result.success) {
+      if (result.usedFallback) {
+        setProvider(result.provider);
+        setModel(result.model);
+      }
+      toast(result.usedFallback ? 'Pose berhasil dibuat menggunakan mesin alternatif.' : 'Regenerasi pose selesai.');
+    } else {
+      toast('Regenerasi pose gagal. Periksa pesan pada kartu.', 'error');
+    }
   };
 
   const downloadZip = async () => {
@@ -602,7 +618,7 @@ function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, mod
           </div>
           <div className="mt-4"><label className="mb-2 block text-sm font-bold text-white/85">Instruksi scene / style <span className="font-normal text-white/35">(opsional)</span></label><textarea value={scene} onChange={(e) => setScene(e.target.value)} placeholder="Contoh: editorial fashion di studio minimalis, pencahayaan softbox…" className="glass-input min-h-[105px] w-full resize-y rounded-2xl p-3.5 text-sm leading-6" /></div>
           <button onClick={startStudio} disabled={isBusy || !image} className="primary-button mt-5 w-full">{isBusy ? <LoaderCircle size={17} className="animate-spin" /> : <Layers size={17} />} {planning ? 'Merencanakan pose…' : batchRunning ? 'Menghasilkan pose…' : 'Mulai Studio Pose'}</button>
-          <p className="mt-3 text-center text-[10px] leading-4 text-white/35">Perencanaan pose memakai Gemini; gambar dibuat dengan provider dan model yang kamu pilih.</p>
+          <p className="mt-3 text-center text-[10px] leading-4 text-white/35">Perencanaan pose memakai Gemini. Jika mesin utama menolak permintaan, MUJABOT mencoba mesin alternatif yang sudah dikonfigurasi.</p>
         </GlassCard>
 
         <GlassCard className="p-4 sm:p-6">
@@ -610,7 +626,7 @@ function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, mod
           {poses.length === 0 ? <div className="flex min-h-[360px] flex-col items-center justify-center rounded-[22px] border border-dashed border-white/10 bg-black/15 px-6 text-center"><div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[.04] text-white/25"><Layers size={28} /></div><p className="font-bold text-white/55">Galeri masih kosong</p><p className="mt-1 max-w-xs text-xs leading-5 text-white/30">Setelah proses dimulai, rencana dan hasil setiap pose akan tampil di sini.</p></div> : <div className="grid gap-3 sm:grid-cols-2">
             {poses.map((pose, index) => <div key={pose.id} className="group overflow-hidden rounded-[21px] border border-white/10 bg-black/20 transition hover:border-emerald-300/25 hover:bg-white/[.035]">
               <div className="relative flex aspect-[4/4.4] items-center justify-center overflow-hidden bg-black/25">
-                {pose.image ? <button onClick={() => setLightboxIndex(index)} className="h-full w-full"><img src={pose.image} alt={pose.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.025]" /></button> : pose.status === 'generating' || pose.status === 'queued' ? <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden"><div className="shimmer absolute inset-0" />{pose.status === 'generating' ? <LoaderCircle size={25} className="relative z-10 animate-spin text-emerald-200" /> : <Sparkles size={25} className="relative z-10 text-white/30" />}<span className="relative z-10 mt-3 text-[11px] font-semibold text-white/55">{pose.status === 'generating' ? 'Generating…' : 'Dalam antrean…'}</span></div> : <div className="flex h-full flex-col items-center justify-center px-4 text-center"><XCircle size={24} className="text-rose-300/70" /><span className="mt-2 text-[11px] font-semibold text-rose-100/70">Gagal dibuat</span><span className="mt-1 line-clamp-3 text-[10px] text-white/35">{pose.error}</span>{provider === 'engine' && providerStatus?.fal && /filter keamanan|safety filter|blocked|moderation|content policy/i.test(pose.error || '') && <button onClick={() => retryPoseWithFal(pose)} className="glass-button mt-3 !rounded-lg !px-2.5 !py-2 !text-[10px]"><RefreshCw size={12} /> Coba FLUX.3 Klein</button>}</div>}
+                {pose.image ? <button onClick={() => setLightboxIndex(index)} className="h-full w-full"><img src={pose.image} alt={pose.title} className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.025]" /></button> : pose.status === 'generating' || pose.status === 'queued' ? <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden"><div className="shimmer absolute inset-0" />{pose.status === 'generating' ? <LoaderCircle size={25} className="relative z-10 animate-spin text-emerald-200" /> : <Sparkles size={25} className="relative z-10 text-white/30" />}<span className="relative z-10 mt-3 text-[11px] font-semibold text-white/55">{pose.status === 'generating' ? 'Generating…' : 'Dalam antrean…'}</span></div> : <div className="flex h-full flex-col items-center justify-center px-4 text-center"><XCircle size={24} className="text-rose-300/70" /><span className="mt-2 text-[11px] font-semibold text-rose-100/70">Gagal dibuat</span><span className="mt-1 max-h-28 overflow-y-auto whitespace-pre-line break-words text-[10px] leading-4 text-white/35">{pose.error}</span>{pose.status === 'error' && (providerStatus?.replicate || providerStatus?.huggingface || providerStatus?.nexrouter || providerStatus?.engine || providerStatus?.fal) && <button onClick={() => regenerate(pose)} className="glass-button mt-3 !rounded-lg !px-2.5 !py-2 !text-[10px]"><RefreshCw size={12} /> Coba ulang + fallback</button>}</div>}
                 <div className="absolute left-3 top-3 rounded-full border border-white/15 bg-black/65 px-2.5 py-1 text-[10px] font-bold text-white/85 backdrop-blur-xl">POSE {String(index + 1).padStart(2, '0')}</div>
                 <button onClick={() => regenerate(pose)} disabled={pose.status === 'generating' || !image} className="absolute right-3 top-3 rounded-xl border border-white/20 bg-black/65 p-2 text-white/75 opacity-100 backdrop-blur-xl transition hover:border-emerald-300/40 hover:text-emerald-200 disabled:opacity-40 sm:opacity-0 sm:group-hover:opacity-100" title="Regenerate pose"><RefreshCw size={14} className={pose.status === 'generating' ? 'animate-spin' : ''} /></button>
               </div>
@@ -983,11 +999,11 @@ function ModuleGenerateVideo({ providerStatus = {}, health = {}, setHealth, toas
     <div className="grid gap-5 xl:grid-cols-[.88fr_1.12fr]">
       <div className="space-y-5">
         <GlassCard className="p-4 sm:p-6">
-          <SectionHeading eyebrow="01 / MUJABOT AI" title="Koneksi MUJABOT AI" description="Status KEY VALID memeriksa autentikasi dan saldo; ketersediaan mesin gambar/video tetap mengikuti kondisi layanan MUJABOT AI." />
+          <SectionHeading eyebrow="01 / MUJABOT AI" title="Koneksi MUJABOT AI" description="Status CONNECTED hanya memeriksa autentikasi dan saldo; proses generate gambar/video tetap mengikuti kondisi mesin layanan." />
           <div className="rounded-2xl border border-white/10 bg-black/20 p-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${health.reachable ? 'bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,.8)]' : health.configured ? 'bg-amber-300' : 'bg-rose-300'}`} /><span className="text-sm font-bold text-white/85">MUJABOT AI API</span></div>
-              <span className={`rounded-full px-2.5 py-1 text-[9px] font-extrabold ${health.reachable ? 'bg-emerald-300/10 text-emerald-200' : health.configured ? 'bg-amber-300/10 text-amber-200' : 'bg-rose-300/10 text-rose-200'}`}>{health.reachable ? 'KEY VALID' : health.configured ? 'KEY SET · CHECK' : 'NOT SET'}</span>
+              <span className={`rounded-full px-2.5 py-1 text-[9px] font-extrabold ${health.reachable ? 'bg-emerald-300/10 text-emerald-200' : health.configured ? 'bg-amber-300/10 text-amber-200' : 'bg-rose-300/10 text-rose-200'}`}>{health.reachable ? 'CONNECTED' : health.configured ? 'CONFIGURED · CHECK' : 'NOT SET'}</span>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <div className="rounded-xl border border-white/8 bg-white/[.025] p-3"><p className="text-[10px] text-white/35">Saldo kredit</p><p className="mt-1 font-display text-xl font-bold text-white">{typeof health.credit === 'number' ? health.credit.toFixed(2) : '—'}</p></div>
@@ -1228,20 +1244,20 @@ export default function App() {
     <div className="relative min-h-screen overflow-x-hidden">
       <div className="ambient-bg"><div className="ambient-orb" /></div>
 
-      {!embedMode && <div className="sticky top-0 z-40 flex items-center justify-between border-b border-white/10 bg-[#050807]/75 px-4 py-3 backdrop-blur-2xl md:hidden"><div className="flex items-center gap-3"><div className="brand-mark flex h-9 w-9 items-center justify-center rounded-xl text-white"><img src="/mujabot-logo.webp" alt="MUJABOT" className="h-8 w-8 object-contain" /></div><div><div className="font-display text-base font-bold tracking-tight">MUJA<span className="text-lime-300">BOT</span></div><div className="-mt-0.5 text-[9px] tracking-wide text-white/40">Mujahiid | MujaBot</div></div></div><button onClick={() => setSidebarOpen(true)} className="rounded-xl border border-white/15 bg-white/5 p-2.5 text-white/75"><Menu size={19} /></button></div>}
+      {!embedMode && <div className="sticky top-0 z-40 flex items-center justify-between border-b border-white/10 bg-[#050807]/75 px-4 py-3 backdrop-blur-2xl md:hidden"><div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center bg-transparent"><img src="/mujabot-logo.webp" alt="Logo MUJABOT" className="h-10 w-10 object-contain bg-transparent" /></div><div className="font-display text-base font-bold tracking-tight">MUJA<span className="text-lime-300">BOT</span></div></div><button onClick={() => setSidebarOpen(true)} className="rounded-xl border border-white/15 bg-white/5 p-2.5 text-white/75"><Menu size={19} /></button></div>}
 
       <div className={`mx-auto flex w-full max-w-[1800px] ${embedMode ? 'min-h-screen' : 'min-h-screen md:gap-0'}`}>
         {!embedMode && <>
           <div className={`fixed inset-0 z-50 bg-black/65 backdrop-blur-sm transition-opacity md:hidden ${sidebarOpen ? 'visible opacity-100' : 'invisible opacity-0'}`} onClick={() => setSidebarOpen(false)} />
           <aside className={`glass-sidebar fixed inset-y-3 left-3 z-[60] flex w-[min(300px,calc(100vw-24px))] flex-col rounded-[28px] p-5 transition-transform duration-300 md:sticky md:top-4 md:mx-4 md:my-4 md:h-[calc(100vh-32px)] md:w-72 md:shrink-0 md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-[120%]'}`}>
-            <div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="brand-mark flex h-12 w-12 items-center justify-center rounded-[17px] text-white"><img src="/mujabot-logo.webp" alt="MUJABOT" className="h-11 w-11 object-contain" /></div><div><div className="font-display text-[22px] font-extrabold tracking-tight text-white">MUJA<span className="text-lime-300">BOT</span></div><div className="text-[10px] tracking-[.11em] text-white/40">Mujahiid | MujaBot</div></div></div><button onClick={() => setSidebarOpen(false)} className="rounded-xl p-2 text-white/40 hover:bg-white/10 md:hidden"><X size={18} /></button></div>
+            <div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center bg-transparent"><img src="/mujabot-logo.webp" alt="Logo MUJABOT" className="h-12 w-12 object-contain bg-transparent" /></div><div className="font-display text-[22px] font-extrabold tracking-tight text-white">MUJA<span className="text-lime-300">BOT</span></div></div><button onClick={() => setSidebarOpen(false)} className="rounded-xl p-2 text-white/40 hover:bg-white/10 md:hidden"><X size={18} /></button></div>
             <div className="mt-10"><div className="mb-3 px-2 text-[9px] font-extrabold uppercase tracking-[.22em] text-white/30">Workspace</div><nav className="flex flex-col gap-2">{NAV_ITEMS.map((item) => { const Icon = item.icon; return <button key={item.id} onClick={() => switchTab(item.id)} className={`nav-item ${activeTab === item.id ? 'active' : ''}`}><Icon size={19} className={activeTab === item.id ? 'text-emerald-200' : 'text-white/45'} /><span className="flex-1"><span className="block">{item.label}</span><span className={`mt-0.5 block text-[10px] font-normal ${activeTab === item.id ? 'text-emerald-100/55' : 'text-white/30'}`}>{item.subtitle}</span></span><span className="nav-dot" /></button>; })}</nav></div>
-            <div className="mt-auto space-y-3 pt-8"><div className="rounded-[20px] border border-white/10 bg-black/20 p-3.5"><div className="mb-3 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.15em] text-white/40">API Status</span><span className="flex items-center gap-1.5 text-[9px] font-bold text-white/35"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> CLIENT + SERVER</span></div><div className="space-y-2"><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> Gemini</span><span className={`flex items-center gap-1 text-[10px] font-bold ${geminiReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${geminiReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{geminiReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><AudioLines size={13} /> ElevenLabs</span><span className={`flex items-center gap-1 text-[10px] font-bold ${elevenReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${elevenReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{elevenReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> fal.ai</span><span className={`text-[10px] font-bold ${providerStatus.fal ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.fal ? 'KEY SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Replicate</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.replicate ? 'KEY SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Hugging Face</span><span className={`text-[10px] font-bold ${providerStatus.huggingface ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.huggingface ? 'TOKEN SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Zap size={13} /> NexRouter</span><span className={`text-[10px] font-bold ${providerStatus.nexrouter ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.nexrouter ? 'KEY SET' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Video size={13} /> MUJABOT AI</span><span className={`text-[10px] font-bold ${engineHealth.reachable ? 'text-emerald-200' : providerStatus.engine ? 'text-lime-200' : 'text-amber-200/75'}`}>{engineHealth.reachable ? 'KEY VALID' : providerStatus.engine ? 'KEY SET' : 'NOT SET'}</span></div></div></div><button onClick={() => setSettingsOpen(true)} className="glass-button w-full justify-start !rounded-2xl !py-3"><Settings size={16} /> API Settings <KeyRound size={14} className="ml-auto text-white/35" /></button><div className="px-2 pt-1 text-center text-[9px] text-white/25">MUJABOT STUDIO · v1.4.6</div></div>
+            <div className="mt-auto space-y-3 pt-8"><div className="rounded-[20px] border border-white/10 bg-black/20 p-3.5"><div className="mb-3 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.15em] text-white/40">API Status</span><span className="flex items-center gap-1.5 text-[9px] font-bold text-white/35"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> CLIENT + SERVER</span></div><div className="space-y-2"><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> Gemini</span><span className={`flex items-center gap-1 text-[10px] font-bold ${geminiReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${geminiReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{geminiReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><AudioLines size={13} /> ElevenLabs</span><span className={`flex items-center gap-1 text-[10px] font-bold ${elevenReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${elevenReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{elevenReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> fal.ai</span><span className={`text-[10px] font-bold ${providerStatus.fal ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.fal ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Replicate</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.replicate ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Hugging Face</span><span className={`text-[10px] font-bold ${providerStatus.huggingface ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.huggingface ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Zap size={13} /> NexRouter</span><span className={`text-[10px] font-bold ${providerStatus.nexrouter ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.nexrouter ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Video size={13} /> MUJABOT AI</span><span className={`text-[10px] font-bold ${engineHealth.reachable ? 'text-emerald-200' : providerStatus.engine ? 'text-lime-200' : 'text-amber-200/75'}`}>{engineHealth.reachable ? 'CONNECTED' : providerStatus.engine ? 'CONFIGURED' : 'NOT SET'}</span></div></div></div><button onClick={() => setSettingsOpen(true)} className="glass-button w-full justify-start !rounded-2xl !py-3"><Settings size={16} /> API Settings <KeyRound size={14} className="ml-auto text-white/35" /></button><div className="px-2 pt-1 text-center text-[9px] text-white/25">MUJABOT STUDIO · v1.4.7</div></div>
           </aside>
         </>}
 
         <main className={`min-w-0 flex-1 ${embedMode ? 'px-3 py-4 sm:px-6 sm:py-6' : 'px-4 pb-10 pt-5 sm:px-6 md:py-8 md:pr-8 lg:px-8'}`}>
-          {embedMode && <div className="glass-panel mb-5 flex flex-col gap-4 rounded-[24px] p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="brand-mark flex h-10 w-10 items-center justify-center rounded-xl text-white"><img src="/mujabot-logo.webp" alt="MUJABOT" className="h-8 w-8 object-contain" /></div><div><div className="font-display text-lg font-extrabold">MUJA<span className="text-lime-300">BOT</span></div><p className="text-[9px] tracking-[.1em] text-white/40">Mujahiid | MujaBot</p></div></div><div className="flex flex-wrap gap-1.5">{NAV_ITEMS.map((item) => <button key={item.id} onClick={() => switchTab(item.id)} className={`rounded-xl border px-3 py-2 text-[10px] font-bold transition ${activeTab === item.id ? 'border-emerald-300/30 bg-emerald-400/15 text-emerald-100' : 'border-white/10 bg-white/[.03] text-white/45 hover:bg-white/[.07]'}`}>{item.label.replace('App ', '')}</button>)}</div><button onClick={() => setSettingsOpen(true)} className="glass-button !rounded-xl !px-3 !py-2 !text-xs"><Settings size={14} /> API</button></div>}
+          {embedMode && <div className="glass-panel mb-5 flex flex-col gap-4 rounded-[24px] p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center bg-transparent"><img src="/mujabot-logo.webp" alt="Logo MUJABOT" className="h-10 w-10 object-contain bg-transparent" /></div><div className="font-display text-lg font-extrabold">MUJA<span className="text-lime-300">BOT</span></div></div><div className="flex flex-wrap gap-1.5">{NAV_ITEMS.map((item) => <button key={item.id} onClick={() => switchTab(item.id)} className={`rounded-xl border px-3 py-2 text-[10px] font-bold transition ${activeTab === item.id ? 'border-emerald-300/30 bg-emerald-400/15 text-emerald-100' : 'border-white/10 bg-white/[.03] text-white/45 hover:bg-white/[.07]'}`}>{item.label.replace('App ', '')}</button>)}</div><button onClick={() => setSettingsOpen(true)} className="glass-button !rounded-xl !px-3 !py-2 !text-xs"><Settings size={14} /> API</button></div>}
 
           <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.24em] text-emerald-300/75"><span className="h-1.5 w-1.5 rounded-full bg-lime-300 shadow-[0_0_12px_rgba(163,230,53,.8)]" /> MUJABOT CREATIVE WORKSPACE</div><h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-[38px]">{activeItem.label}</h1><p className="mt-1.5 text-sm text-white/45">{activeTab === 'description' ? 'Ubah gambar referensi menjadi deskripsi visual yang detail.' : activeTab === 'generate' ? 'Pilih penyedia AI yang tersedia untuk membuat visual.' : activeTab === 'pose' ? 'Eksplorasi pose dan sudut kamera dalam satu sesi.' : activeTab === 'tts' ? 'Bangun voice-over dari teks dengan dua mesin suara AI.' : 'Buat video AI dengan MUJABOT AI, pantau job ID, preview, dan unduh hasil.'}</p></div><div className="flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/[.035] px-3 py-2 text-[10px] font-semibold text-white/45 sm:self-auto"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_9px_rgba(52,211,153,.9)]" /> WORKSPACE READY <span className="mx-1 text-white/15">/</span> <span className="text-emerald-100/70">{activeTab.toUpperCase()}</span></div></header>
 

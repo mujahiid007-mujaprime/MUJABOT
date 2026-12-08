@@ -45,7 +45,16 @@ export async function outputUrlToDataUrl(url) {
 }
 
 export function safeErrorMessage(payload, fallback) {
-  return payload?.detail || payload?.error?.message || payload?.error || payload?.message || fallback;
+  const candidates = [
+    payload?.detail?.message,
+    payload?.detail,
+    payload?.error?.message,
+    payload?.error?.detail,
+    payload?.error,
+    payload?.message,
+  ];
+  const message = candidates.find((value) => typeof value === 'string' && value.trim());
+  return message || fallback;
 }
 
 export function isSameOrigin(req) {

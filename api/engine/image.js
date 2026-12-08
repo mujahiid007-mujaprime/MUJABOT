@@ -76,12 +76,13 @@ export default async function handler(req, res) {
       if (response.status !== 503 || attempt === retryDelays.length - 1) break;
     }
     if (!response.ok || payload?.ok === false) {
-      return sendJson(res, response.status || 502, {
-        error: providerError(response.status, payload),
+      const failureStatus = response.ok ? 502 : response.status;
+      return sendJson(res, failureStatus, {
+        error: providerError(failureStatus, payload),
         refunded: Boolean(payload?.refunded),
-        noCharge: response.status === 503,
+        noCharge: failureStatus === 503,
         upstreamStatus: response.status || 502,
-        retryable: response.status === 503 || response.status === 429,
+        retryable: failureStatus === 503 || failureStatus === 429 || failureStatus === 502,
       });
     }
 

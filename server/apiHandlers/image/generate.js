@@ -57,7 +57,15 @@ async function submitFal({ prompt, image }) {
     body: JSON.stringify(input),
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(safeErrorMessage(payload, `fal.ai menolak permintaan (HTTP ${response.status}).`));
+  if (!response.ok) {
+    const upstreamMessage = String(safeErrorMessage(payload, `fal.ai menolak permintaan (HTTP ${response.status}).`));
+    const exhausted = response.status === 402 || /exhausted balance|user is locked|top up.{0,40}balance|insufficient.{0,20}balance|billing|payment required/i.test(upstreamMessage);
+    const error = new Error(exhausted
+      ? 'Saldo fal.ai habis atau akun terkunci karena saldo tidak mencukupi. Isi saldo fal.ai terlebih dahulu, atau gunakan mesin alternatif.'
+      : upstreamMessage);
+    error.status = exhausted ? 402 : response.status;
+    throw error;
+  }
   if (!payload.request_id) throw new Error('fal.ai tidak mengembalikan ID antrean.');
   return { jobId: payload.request_id, provider: 'fal', model: 'blackforestlabs/flux-3/klein', status: 'queued' };
 }
@@ -104,6 +112,9 @@ export default async function handler(req, res) {
     if (provider === 'replicate') return sendJson(res, 200, await submitReplicate({ prompt, image, model: body.model }));
     return sendJson(res, 400, { error: 'Provider tidak valid. Pilih fal.ai atau Replicate.' });
   } catch (error) {
-    return sendJson(res, error.message?.includes('terlalu besar') ? 413 : 400, { error: error.message || 'Gagal mengirim permintaan gambar.' });
+    const status = Number.isInteger(error?.status)
+      ? error.status
+      : error.message?.includes('terlalu besar') ? 413 : 400;
+    return sendJson(res, status, { error: error.message || 'Gagal mengirim permintaan gambar.' });
   }
 }

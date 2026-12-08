@@ -67,7 +67,11 @@ export async function compressReferenceImage(image) {
 
 async function readResponse(response) {
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || payload.message || `Server MUJABOT merespons HTTP ${response.status}.`);
+  if (!response.ok) {
+    const error = new Error(payload.error || payload.message || `Server MUJABOT merespons HTTP ${response.status}.`);
+    error.status = response.status;
+    throw error;
+  }
   return payload;
 }
 
@@ -149,4 +153,87 @@ export async function generateImageWithProvider({ provider, model, apiKey, promp
     if (status.status === 'failed') throw new Error(status.error || 'Pembuatan gambar gagal.');
   }
   throw new Error('Proses gambar masih berjalan terlalu lama. Coba periksa kembali beberapa saat lagi.');
+}
+
+function fallbackEligible(error) {
+  const message = String(error?.message || error || '').toLowerCase();
+  // A timeout may mean the provider already accepted and charged the request.
+  // Do not launch another paid generation in that ambiguous state.
+  if (/timed?\s*out|timeout|melewati batas waktu|terlalu lama|masih berjalan/.test(message) || error?.status === 504) return false;
+  const status = Number(error?.status || 0);
+  if ([400, 401, 402, 403, 404, 409, 413, 429, 503].includes(status)) return true;
+  return /safety|filter keamanan|moderation|blocked|content policy|saldo|credit|balance|billing|quota|kuota|rate.?limit|429|503|401|402|403|404|unavailable|not available|not found|unsupported|invalid input|ditolak|menolak|kredit|exhausted|user is locked|provider.*gagal|model.*tidak tersedia/.test(message);
+}
+
+function pickNexRouterImageModel(models = [], needsReference = false) {
+  if (!Array.isArray(models) || models.length === 0) return '';
+  const preferred = needsReference
+    ? models.find((id) => /(edit|kontext|image-to-image|img2img)/i.test(id))
+      || models.find((id) => /(flux|seedream|nano|banana|image)/i.test(id))
+    : models.find((id) => /(flux|seedream|nano|banana|image)/i.test(id));
+  return preferred || models[0] || '';
+}
+
+/**
+ * Generate with the selected provider first, then try configured image-to-image
+ * providers after a clear provider rejection (moderation, billing, quota, etc.).
+ * Timeouts are deliberately not retried to avoid duplicate paid generations.
+ */
+export async function generateImageWithFallback({
+  provider,
+  model,
+  apiKey,
+  prompt,
+  image,
+  providerStatus = {},
+  nexrouterModels = [],
+}) {
+  const needsReference = Boolean(image);
+  const primary = { provider, model };
+  const alternatives = [
+    { provider: 'replicate', model: needsReference ? 'black-forest-labs/flux-kontext-pro' : 'black-forest-labs/flux-schnell' },
+    { provider: 'huggingface', model: needsReference ? 'black-forest-labs/FLUX.2-dev' : 'black-forest-labs/FLUX.1-schnell' },
+    { provider: 'nexrouter', model: pickNexRouterImageModel(nexrouterModels, needsReference) },
+    { provider: 'engine', model: needsReference ? 'nano_banana_pro_2_1' : 'omni_flash_img' },
+    { provider: 'fal', model: 'blackforestlabs/flux-3/klein' },
+  ];
+  const isConfigured = (candidate) => candidate.provider === 'gemini'
+    ? Boolean(apiKey)
+    : Boolean(providerStatus?.[candidate.provider]);
+  const attempts = [primary, ...alternatives]
+    .filter((candidate) => candidate.provider && candidate.model !== undefined)
+    .filter((candidate) => candidate.provider !== 'nexrouter' || Boolean(candidate.model))
+    .filter((candidate) => !(needsReference && candidate.provider === 'engine' && candidate.model === 'omni_flash_img'))
+    .filter((candidate) => isConfigured(candidate))
+    .filter((candidate, index, all) => all.findIndex((item) => item.provider === candidate.provider && item.model === candidate.model) === index);
+
+  const failures = [];
+  for (let index = 0; index < attempts.length; index += 1) {
+    const candidate = attempts[index];
+    try {
+      const imageUrl = await generateImageWithProvider({
+        provider: candidate.provider,
+        model: candidate.model,
+        apiKey,
+        prompt,
+        image,
+      });
+      return {
+        imageUrl,
+        provider: candidate.provider,
+        model: candidate.model,
+        usedFallback: candidate.provider !== primary.provider || candidate.model !== primary.model,
+        failedAttempts: failures,
+      };
+    } catch (error) {
+      const message = error?.message || 'Permintaan gambar gagal.';
+      failures.push({ provider: candidate.provider, message });
+      if (!fallbackEligible(error) || index === attempts.length - 1) break;
+    }
+  }
+
+  if (failures.length <= 1) throw new Error(failures[0]?.message || 'Tidak ada penyedia gambar yang dikonfigurasi.');
+  const [first, ...rest] = failures;
+  const details = rest.map((item) => `${item.provider}: ${item.message}`).join('\n');
+  throw new Error(`Mesin utama (${first.provider}) gagal: ${first.message}\nMesin alternatif juga gagal:\n${details}`);
 }

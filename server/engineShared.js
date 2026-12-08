@@ -34,18 +34,24 @@ export function isAllowedEngineMediaUrl(value) {
 }
 
 export function safeEngineDetail(payload, fallback = 'Layanan media tidak dapat memproses permintaan.') {
-  const detail = payload?.error || payload?.message || payload?.detail;
-  if (typeof detail !== 'string') return fallback;
-  if (/safety filter|blocked by safety|content policy|moderation/i.test(detail)) {
-    return 'Permintaan ditolak oleh filter keamanan model. Coba gunakan foto referensi lain atau prompt yang lebih netral.';
+  const raw = payload?.error?.message
+    || payload?.error?.detail
+    || payload?.error
+    || payload?.message
+    || payload?.detail?.message
+    || payload?.detail;
+  const detail = typeof raw === 'string' ? raw : '';
+  if (!detail) return fallback;
+  if (/safety filter|blocked by safety|content policy|moderation|safety violation/i.test(detail)) {
+    return 'Permintaan ditolak oleh filter keamanan model. Coba gunakan foto referensi lain atau instruksi visual yang lebih netral.';
   }
-  if (/insufficient|not enough credits|quota exceeded|low balance/i.test(detail)) {
-    return 'Saldo atau kuota layanan tidak mencukupi untuk permintaan ini.';
+  if (/exhausted balance|user is locked|insufficient|not enough credits|quota exceeded|low balance|billing/i.test(detail)) {
+    return 'Saldo atau kuota layanan tidak mencukupi untuk permintaan ini. Periksa billing akun provider.';
   }
   if (/rate.?limit|too many requests|concurrency/i.test(detail)) {
     return 'Batas permintaan sementara tercapai. Tunggu sebentar sebelum mencoba lagi.';
   }
-  return fallback;
+  return detail.slice(0, 450);
 }
 
 

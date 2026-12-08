@@ -6,11 +6,13 @@ Aplikasi SPA React + Vite dengan tema Dark Liquid Glass untuk deskripsi gambar, 
 
 - App Deskripsi: ekstraksi prompt visual menggunakan Gemini.
 - App Generate Gambar: fal.ai, Replicate, Hugging Face, NexRouter, Google Gemini, dan MUJABOT AI.
-- App Studio Pose: perencanaan pose terstruktur, variasi sudut kamera, regenerasi per kartu, lightbox, dan ekspor ZIP.
+- App Studio Pose: perencanaan pose terstruktur, variasi sudut kamera, regenerasi per kartu, lightbox, ekspor ZIP, dan fallback provider otomatis.
 - App Generate Video: text-to-video dan image-to-video, pemantauan Job ID, preview, unduhan MP4.
 - Alat Watermark Lokal: tandai area watermark dan samarkan dengan blur di browser. Audio disertakan jika browser mendukung. Ini bukan AI inpainting.
 - App TTS: Gemini menghasilkan WAV dan ElevenLabs menghasilkan MP3.
 - Input gambar universal: file picker, drag & drop, dan paste clipboard.
+- Fallback gambar berurutan setelah penolakan provider yang jelas; timeout tidak memicu fallback agar tidak membuat request berbayar ganda.
+- Logo MUJABOT transparan tanpa kotak latar pada navbar, sidebar, dan mode embed.
 - API Settings, status API, toast, localStorage, retry/backoff, dan mode embed `?embed=1`.
 
 ## Menjalankan di komputer
@@ -83,4 +85,4 @@ Gunakan `?embed=1&tab=generate` untuk membuka tab Generate Gambar saat embed. Ta
 
 ## Catatan kompatibilitas
 
-Ketersediaan model, akses API, kuota, biaya, dan dukungan format mengikuti akun masing-masing provider. Permintaan yang ditolak safety filter tidak dapat dipaksa; coba foto atau prompt lain, atau pilih provider image-to-image alternatif.
+Status CONFIGURED hanya menunjukkan secret ditemukan di server; saldo, billing, izin model, dan ketersediaan layanan tetap mengikuti akun masing-masing provider. Fallback dapat mengirim permintaan ke provider alternatif yang telah dikonfigurasi dan dapat dikenakan biaya sesuai akun. Permintaan yang ditolak safety filter tidak dapat dipaksa; coba foto atau prompt lain, atau pilih provider image-to-image alternatif.

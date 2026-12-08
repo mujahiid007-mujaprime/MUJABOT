@@ -1,6 +1,6 @@
 {
   "project": "MUJABOT",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "features": [
     "image description",
     "image-to-image generation",
@@ -12,7 +12,9 @@
     "download",
     "multi-angle pose studio",
     "MUJABOT Engine asynchronous video generation",
-    "reference-image compression before video requests"
+    "reference-image compression before video requests",
+    "automatic image-provider fallback after clear provider rejection",
+    "transparent MUJABOT logo lockup"
   ],
   "image_model_default": "@cf/runwayml/stable-diffusion-v1-5-img2img",
   "vision_model_default": "gemini-3.8-flash",
@@ -25,6 +27,6 @@
     "Cloudflare Workers AI image-to-image generation",
     "per-instance best-effort generation rate limit"
   ],
-  "image_provider": "Cloudflare Workers AI Free Tier",
-  "image_generation": "image-to-image"
+  "image_provider": "Multi-provider image generation with server-side secrets",
+  "image_generation": "text-to-image and image-to-image with automatic fallback"
 }

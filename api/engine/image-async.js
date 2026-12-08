@@ -47,12 +47,12 @@ export default async function handler(req, res) {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload?.ok === false) {
-      const detail = safeEngineDetail(payload);
-      const message = response.status === 401 ? 'API Key MUJABOT ditolak.'
-        : response.status === 402 ? 'Kredit MUJABOT tidak mencukupi untuk membuat gambar.'
-          : response.status === 429 ? 'Batas permintaan tercapai. Tunggu sebelum mencoba lagi.'
-            : safeEngineDetail(payload, `Layanan merespons HTTP ${response.status}.`);
-      return sendJson(res, response.status || 502, { error: message, upstreamStatus: response.status || 502 });
+      const failureStatus = response.ok ? 502 : response.status;
+      const message = failureStatus === 401 ? 'API Key MUJABOT ditolak.'
+        : failureStatus === 402 ? 'Kredit MUJABOT tidak mencukupi untuk membuat gambar.'
+          : failureStatus === 429 ? 'Batas permintaan tercapai. Tunggu sebelum mencoba lagi.'
+            : safeEngineDetail(payload, `Layanan merespons HTTP ${failureStatus}.`);
+      return sendJson(res, failureStatus, { error: message, upstreamStatus: response.status || 502 });
     }
     if (!payload.job_id) return sendJson(res, 502, { error: 'MUJABOT AI Omni Flash tidak mengembalikan job_id.' });
     return sendJson(res, 202, {
