@@ -1,8 +1,35 @@
-WAJIB HAPUS dari repository GitHub:
-api/image/generate.js
-api/image/huggingface.js
-api/image/nexrouter.js
-api/image/poll.js
-api/image/providers.js
+WAJIB HAPUS DARI REPOSITORY GITHUB (branch main) SEBELUM DEPLOY ULANG:
 
-Jangan hapus api/image.js (file baru).
+1) Folder API lama:
+   api/nexabot/
+   Hapus seluruh folder beserta semua file di dalamnya (versi lama).
+
+2) Route Next.js lama yang tidak dipakai oleh proyek Vite:
+   app/api/
+   Hapus seluruh folder beserta semua file di dalamnya.
+
+3) Handler gambar lama (jika masih ada):
+   api/image/
+   Hapus seluruh folder beserta semua file di dalamnya.
+
+PENTING — JANGAN HAPUS:
+- api/image.js             (file baru, wajib dipertahankan)
+- api/engine/              (semua 9 endpoint MUJABOT Engine wajib dipertahankan)
+- server/                  (helper backend, bukan Serverless Function terpisah)
+
+Struktur API yang benar pada v1.4.6:
+- api/image.js
+- api/engine/image.js
+- api/engine/image-async.js
+- api/engine/image-async-download.js
+- api/engine/image-download.js
+- api/engine/job-status.js
+- api/engine/status.js
+- api/engine/video.js
+- api/engine/video-status.js
+- api/engine/video-download.js
+
+Total target: 10 Serverless Functions (batas Vercel Hobby: 12).
+
+Catatan: Mengunggah ZIP baru melalui GitHub "Add files via upload" TIDAK menghapus file lama yang tidak ada di ZIP.
+Karena itu, folder lama harus dihapus dari repository dan penghapusannya harus di-commit ke branch main.

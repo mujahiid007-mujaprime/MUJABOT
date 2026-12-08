@@ -1,65 +1,54 @@
-# MUJABOT – Fix Vercel Hobby Function Limit
+# MUJABOT v1.4.6 — Perbaikan batas Vercel Hobby
 
-## Masalah yang ditemukan
+## Diagnosis dari deployment Vercel
 
-Deployment gagal pada tahap `patchBuild` dengan kode:
+Deployment pada project `mujabot` dengan commit `26d229d` berhasil menjalankan `vite build`, lalu gagal pada tahap `patchBuild` dengan kode `exceeded_serverless_functions_per_deployment`.
 
-`exceeded_serverless_functions_per_deployment`
+Pesan Vercel: maksimal 12 Serverless Functions pada paket Hobby.
 
-Paket Vercel Hobby membatasi 12 Serverless Functions per deployment. Sebelum perbaikan, folder `api/` berisi 14 file handler yang masing-masing dihitung sebagai function.
+## Penyebab yang perlu dibereskan
 
-## Perubahan
+Paket v1.4.5 yang bersih berisi 10 endpoint:
+- 1 function `api/image.js`
+- 9 function di `api/engine/`
 
-- Lima endpoint gambar digabung di satu function: `api/image.js`.
-- Implementasi handler lama dipindahkan ke `server/apiHandlers/image/` agar tidak dihitung sebagai function terpisah.
-- `vercel.json` menambahkan rewrite agar URL lama tetap berlaku:
-  - `/api/image/generate`
-  - `/api/image/huggingface`
-  - `/api/image/nexrouter`
-  - `/api/image/poll`
-  - `/api/image/providers`
-- Jumlah function pada folder `api/` menjadi 10, di bawah batas Hobby 12.
-- Tidak ada perubahan pada Supabase, tabel, kredensial, atau alur frontend.
+Namun, source versi sebelumnya memiliki folder `api/nexabot/` (9 endpoint lama) dan `app/api/` (route lama). Upload ZIP sebagai file baru ke GitHub tidak otomatis menghapus file lama. Jika file lama tetap ada, Vercel menghitungnya bersama endpoint v1.4.5 sehingga jumlah function melewati batas 12.
 
-## File lama yang WAJIB dihapus dari repository
+## Hapus file/folder lama di repository GitHub
 
-Hapus kelima file ini setelah file baru ditambahkan:
+Hapus:
+- `api/nexabot/` — seluruh folder
+- `app/api/` — seluruh folder
+- `api/image/` — seluruh folder lama jika masih ada
 
-- `api/image/generate.js`
-- `api/image/huggingface.js`
-- `api/image/nexrouter.js`
-- `api/image/poll.js`
-- `api/image/providers.js`
-
-Folder `api/image/` lama akan kosong dan boleh dihapus. Jangan menghapus `api/image.js` yang baru.
-
-## File baru / pengganti
-
-Tambahkan:
-
+Jangan hapus:
 - `api/image.js`
-- `server/apiHandlers/image/generate.js`
-- `server/apiHandlers/image/huggingface.js`
-- `server/apiHandlers/image/nexrouter.js`
-- `server/apiHandlers/image/poll.js`
-- `server/apiHandlers/image/providers.js`
+- `api/engine/`
+- `server/`
 
-Ganti `vercel.json` dengan versi pada paket ini.
+## Cara paling ringkas jika repository sudah di-clone ke komputer
 
-## Cara memasang ke GitHub
+Salin file `FIX-VERCEL-HOBBY-WINDOWS.bat` (Windows) atau `FIX-VERCEL-HOBBY-MAC-LINUX.sh` (macOS/Linux) dari paket ini ke root repository hasil clone, lalu jalankan dari root repository.
 
-1. Buka repository `mujahiid007-mujaprime/MUJABOT` pada branch `main`.
-2. Tambahkan enam file baru di atas dengan struktur folder yang sama.
-3. Ganti `vercel.json` dengan file dari paket.
-4. Hapus lima file lama yang tercantum pada bagian WAJIB di atas.
-5. Commit perubahan ke branch `main`.
-6. Vercel akan membuat deployment baru otomatis. Tunggu sampai status menjadi `Ready`.
+Setelah itu, commit dan push penghapusan:
+```bash
+git status
+git commit -m "Fix Vercel Hobby function limit"
+git push origin main
+```
 
-Jangan hanya menekan Redeploy pada commit lama, karena commit lama masih berisi 14 function dan akan gagal dengan alasan yang sama.
+## Jika memakai GitHub melalui browser
 
-## Verifikasi
+Buka repository `mujahiid007-mujaprime/MUJABOT`, branch `main`, lalu hapus file-file di folder `api/nexabot`, `app/api`, dan `api/image` (folder lama). Commit perubahan ke `main`.
 
-- Jumlah file JavaScript di dalam `api/`: 10.
-- Pemeriksaan sintaks JavaScript: lulus.
-- Uji dispatch endpoint image (405/400/200/404 sesuai metode dan parameter): lulus.
-- Build Vite lokal belum dijalankan karena instalasi dependensi lokal mengalami timeout. Pada deployment sebelumnya, log Vercel menunjukkan `vite build` berhasil; kegagalan terjadi setelah build selesai, saat tahap `patchBuild`.
+## Verifikasi sebelum deployment
+
+Folder `api/` harus berisi tepat 10 file JavaScript:
+- `api/image.js`
+- 9 file di `api/engine/`
+
+Folder `api/nexabot/`, `api/image/`, dan `app/api/` tidak boleh tersisa. Setelah commit masuk ke `main`, Vercel akan membuat deployment baru otomatis.
+
+## Catatan
+
+Perbaikan ini tidak mengubah Supabase, database, atau fitur frontend. Endpoint gambar, video, unduhan, dan status pada v1.4.6 tetap menggunakan route baru `/api/engine/` dan `/api/image.js`.
