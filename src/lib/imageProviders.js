@@ -11,7 +11,7 @@ function loadImage(dataUrl) {
   });
 }
 
-async function compressReference(image) {
+export async function compressReferenceImage(image) {
   if (!image?.dataUrl) return null;
   const source = await loadImage(image.dataUrl);
   let maxSide = 1280;
@@ -46,9 +46,19 @@ async function readResponse(response) {
 export async function generateImageWithProvider({ provider, model, apiKey, prompt, image }) {
   if (!prompt?.trim()) throw new Error('Tuliskan prompt gambar terlebih dahulu.');
   if (provider === 'gemini') return generateImage(apiKey, model || 'gemini-3.1-flash-image-preview', prompt, image);
-  if (!['fal', 'replicate', 'huggingface', 'nexrouter'].includes(provider)) throw new Error('Penyedia gambar tidak dikenal.');
+  if (!['fal', 'replicate', 'huggingface', 'nexrouter', 'nexabot'].includes(provider)) throw new Error('Penyedia gambar tidak dikenal.');
 
-  const imageDataUrl = await compressReference(image);
+  const imageDataUrl = await compressReferenceImage(image);
+  if (provider === 'nexabot') {
+    const response = await fetch('/api/nexabot/image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: prompt.trim(), imageDataUrl, aspect: 'auto' }),
+    });
+    const payload = await readResponse(response);
+    if (!payload.imageUrl) throw new Error('Nexabot tidak mengembalikan URL gambar.');
+    return payload.imageUrl;
+  }
   if (provider === 'nexrouter') {
     if (!model?.trim()) throw new Error('Masukkan ID model gambar NexRouter dari katalog model akunmu.');
     const response = await fetch('/api/image/nexrouter', {

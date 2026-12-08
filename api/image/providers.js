@@ -36,6 +36,7 @@ export default async function handler(req, res) {
       replicate: Boolean(process.env.REPLICATE_API_TOKEN),
       huggingface: Boolean(process.env.HUGGINGFACE_API_TOKEN),
       nexrouter: Boolean(nexrouterKey),
+      nexabot: Boolean(process.env.NEXA_API_KEY),
       gemini: Boolean(process.env.GEMINI_API_KEY),
     },
     nexrouterModels,
