@@ -49,19 +49,31 @@
     }
   ],
   "functions": {
-    "api/nexabot/image.js": {
-      "maxDuration": 240
+    "api/engine/image.js": {
+      "maxDuration": 60
     },
-    "api/nexabot/video-download.js": {
-      "maxDuration": 300
-    },
-    "api/nexabot/image-async.js": {
+    "api/engine/image-async.js": {
       "maxDuration": 30
     },
-    "api/nexabot/job-status.js": {
+    "api/engine/image-async-download.js": {
+      "maxDuration": 60
+    },
+    "api/engine/image-download.js": {
+      "maxDuration": 60
+    },
+    "api/engine/job-status.js": {
       "maxDuration": 30
     },
-    "api/nexabot/image-async-download.js": {
+    "api/engine/status.js": {
+      "maxDuration": 15
+    },
+    "api/engine/video.js": {
+      "maxDuration": 60
+    },
+    "api/engine/video-status.js": {
+      "maxDuration": 30
+    },
+    "api/engine/video-download.js": {
       "maxDuration": 60
     },
     "api/image.js": {

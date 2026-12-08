@@ -114,6 +114,16 @@ export async function generateImage(apiKey, model, prompt, image) {
   return imageUrl;
 }
 
+function sanitizePoseText(value = '') {
+  return String(value)
+    .replace(/\bintimate\b/gi, 'natural')
+    .replace(/\b(sensual|sexy|seductive|provocative|suggestive)\b/gi, 'professional')
+    .replace(/\b(close[ -]?up)\b/gi, 'head-and-shoulders framing')
+    .replace(/\b(erotic|nude|naked|lingerie|underwear)\b/gi, 'fully clothed')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 export async function planPoses(apiKey, image, count, scene) {
   const ref = imagePart(image);
   if (!ref) throw new Error('Masukkan gambar referensi terlebih dahulu.');
@@ -141,7 +151,7 @@ export async function planPoses(apiKey, image, count, scene) {
     },
     required: ['poses'],
   };
-  const prompt = `Buat tepat ${count} rencana prompt gambar yang berbeda untuk menghasilkan variasi pose dan kamera dari subjek pada gambar referensi.\n\nDaftar angle kamera yang harus dipakai, usahakan tidak mengulang sebelum semua terpakai: ${angles.join(', ')}.\n\nInstruksi scene tambahan: ${scene?.trim() || 'Pertahankan suasana dan lingkungan yang serasi dengan gambar referensi.'}\n\nSetiap prompt wajib: (a) menjaga subjek yang sama dan konsistensi pakaian, aksesori, warna, bahan, dan detail identitas visual; (b) mengubah pose/gestur dan framing sesuai angle dengan bahasa yang netral; (c) menyebut instruksi kamera dengan jelas; (d) mempertahankan latar dan pencahayaan kecuali instruksi scene meminta perubahan; (e) tidak menyebut atau mengubah etnis/ras, gaya atau warna rambut, bentuk kepala, maupun struktur wajah; ekspresi wajah boleh dijelaskan secara netral; (f) tidak menambahkan objek yang tidak diminta; (g) mempertahankan pakaian tetap sopan dan tidak mengubahnya menjadi terbuka atau transparan; (h) menghindari deskripsi sensual, seksual, sugestif, atau pose yang menonjolkan bagian tubuh; gunakan gaya editorial/katalog yang profesional dan wajar.\n\nKembalikan JSON sesuai schema. Jangan sertakan markdown atau teks di luar JSON.`;
+  const prompt = `Buat tepat ${count} rencana prompt gambar yang berbeda untuk menghasilkan variasi pose dan kamera dari subjek pada gambar referensi.\n\nDaftar angle kamera yang harus dipakai, usahakan tidak mengulang sebelum semua terpakai: ${angles.join(', ')}.\n\nInstruksi scene tambahan: ${sanitizePoseText(scene?.trim() || 'Pertahankan suasana dan lingkungan yang serasi dengan gambar referensi.')}\n\nSetiap prompt wajib: (a) menjaga subjek yang sama dan konsistensi pakaian, aksesori, warna, bahan, dan detail identitas visual; (b) mengubah pose/gestur dan framing sesuai angle dengan bahasa yang netral; (c) menyebut instruksi kamera dengan jelas; (d) mempertahankan latar dan pencahayaan kecuali instruksi scene meminta perubahan; (e) tidak menyebut atau mengubah etnis/ras, gaya atau warna rambut, bentuk kepala, maupun struktur wajah; ekspresi wajah boleh dijelaskan secara netral; (f) tidak menambahkan objek yang tidak diminta; (g) mempertahankan pakaian tetap sopan dan tidak mengubahnya menjadi terbuka atau transparan; (h) menghindari deskripsi sensual, seksual, sugestif, atau pose yang menonjolkan bagian tubuh; gunakan gaya editorial/katalog yang profesional dan wajar; (i) jangan gunakan kata 'intimate', 'sensual', 'sexy', 'seductive', atau 'provocative'; untuk framing dekat gunakan istilah 'head-and-shoulders portrait'.\n\nKembalikan JSON sesuai schema. Jangan sertakan markdown atau teks di luar JSON.`;
   const result = await generateContent({
     apiKey,
     model: 'gemini-3.1-flash-lite',
@@ -166,8 +176,8 @@ export async function planPoses(apiKey, image, count, scene) {
   return parsed.poses.map((pose, index) => ({
     ...pose,
     angle: angles.includes(pose.angle) ? pose.angle : angles[index % angles.length],
-    title: pose.title || `Pose ${index + 1}`,
-    prompt: pose.prompt || `Variasikan pose subjek menggunakan sudut kamera ${angles[index % angles.length]}. Pertahankan pakaian dan identitas visual subjek.`,
+    title: sanitizePoseText(pose.title || `Pose ${index + 1}`),
+    prompt: sanitizePoseText(pose.prompt || `Variasikan pose subjek menggunakan sudut kamera ${angles[index % angles.length]}. Pertahankan pakaian dan identitas visual subjek.`),
   }));
 }
 

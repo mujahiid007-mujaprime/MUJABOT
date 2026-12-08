@@ -18,7 +18,6 @@ Paket Vercel Hobby membatasi 12 Serverless Functions per deployment. Sebelum per
   - `/api/image/nexrouter`
   - `/api/image/poll`
   - `/api/image/providers`
-- Sembilan endpoint Nexabot tetap dipertahankan tanpa perubahan.
 - Jumlah function pada folder `api/` menjadi 10, di bawah batas Hobby 12.
 - Tidak ada perubahan pada Supabase, tabel, kredensial, atau alur frontend.
 

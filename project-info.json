@@ -1,6 +1,6 @@
 {
   "project": "MUJABOT",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "features": [
     "image description",
     "image-to-image generation",
@@ -11,7 +11,7 @@
     "preview",
     "download",
     "multi-angle pose studio",
-    "Nexabot asynchronous video generation",
+    "MUJABOT Engine asynchronous video generation",
     "reference-image compression before video requests"
   ],
   "image_model_default": "@cf/runwayml/stable-diffusion-v1-5-img2img",
