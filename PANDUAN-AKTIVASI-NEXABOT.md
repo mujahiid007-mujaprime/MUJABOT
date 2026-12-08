@@ -1,4 +1,4 @@
-# Aktivasi Nexabot di MUJABOT v1.4.1
+# Aktivasi Nexabot di MUJABOT v1.4.3
 
 Dokumentasi ini dibuat berdasarkan screenshot dokumentasi Nexabot yang disediakan pengguna pada 8 Desember 2026.
 
@@ -87,7 +87,8 @@ Status ini tidak membuat generate gambar/video dan tidak memotong kredit.
 - Secret Nexabot hanya dipakai server-side.
 - Semua endpoint internal menolak request lintas-origin.
 - Ada rate limit ringan per instance pada endpoint submit.
-- Referensi gambar dikompresi di browser sebelum dikirim ke Vercel.
+- Referensi gambar dikompresi di browser menjadi JPEG (maksimum 1.400.000 karakter data URI) sebelum dikirim ke Vercel.
+- Kompresi menggunakan canvas dengan penyesuaian kualitas dan dimensi; bila browser gagal mengompresi, UI menampilkan pesan yang jelas dan tidak mengirim job video.
 - Download gambar hanya mengizinkan HTTPS pada domain `nexabot.id` dan subdomainnya.
 - Download video diteruskan melalui stream backend, bukan mengungkap header API Key.
 - Status job dan kredit tidak disimpan ke Supabase.
@@ -111,3 +112,8 @@ Status ini tidak membuat generate gambar/video dan tidak memotong kredit.
 ## Remove Watermark
 
 Dokumentasi publik Nexabot yang diberikan berisi 18 endpoint dan tidak mencantumkan endpoint remove-watermark. Tombol Remove Watermark pada dashboard Nexabot belum tersedia sebagai endpoint REST publik pada dokumentasi tersebut. MUJABOT menandainya sebagai belum tersedia; jangan menganggap endpoint download biasa menghapus watermark. Untuk fitur yang benar-benar bekerja, diperlukan endpoint resmi Nexabot atau integrasi layanan remover pihak ketiga yang disetujui pengguna.
+
+
+## Catatan perbaikan v1.4.4
+
+Video menggunakan helper kompresi gambar yang diimpor secara eksplisit dari `src/lib/imageProviders.js`. Setelah memperbarui source di GitHub, pastikan deployment terbaru Vercel menampilkan versi `v1.4.4` di footer aplikasi. Jika masih menampilkan versi lama, deployment belum menggunakan source terbaru atau browser masih menyimpan cache; lakukan hard refresh setelah deployment berstatus Ready.

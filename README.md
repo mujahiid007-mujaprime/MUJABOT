@@ -84,3 +84,10 @@ Ketersediaan model, akses API, kuota, dan biaya mengikuti akun serta kebijakan p
 ## Nexabot (v1.4.1)
 
 Lihat [`PANDUAN-AKTIVASI-NEXABOT.md`](./PANDUAN-AKTIVASI-NEXABOT.md) untuk menambahkan `NEXA_API_KEY` di Vercel, menggunakan Nano Banana Pro 2.1 untuk gambar, dan Omni Flash 1.2 untuk video.
+
+## Perbaikan v1.4.4
+
+- Memindahkan kompresi gambar referensi ke modul bersama `src/lib/imageProviders.js`.
+- Mengimpor helper secara eksplisit dengan alias `compressReferenceImageForVideo` pada modul video agar tidak ada pemanggilan identifier yang tidak terikat.
+- Menggunakan satu jalur kompresi JPEG yang sama untuk gambar referensi pada Studio Pose dan Generate Video, dengan batas payload 1,4 juta karakter.
+- Memperjelas instruksi perencanaan pose agar hasil tetap netral, berpakaian sopan, dan tidak sugestif. Filter keselamatan dari provider tetap berlaku.

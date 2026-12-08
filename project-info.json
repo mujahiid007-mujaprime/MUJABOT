@@ -1,0 +1,30 @@
+{
+  "project": "MUJABOT",
+  "version": "1.4.4",
+  "features": [
+    "image description",
+    "image-to-image generation",
+    "upload",
+    "drag-and-drop",
+    "clipboard paste",
+    "copy",
+    "preview",
+    "download",
+    "multi-angle pose studio",
+    "Nexabot asynchronous video generation",
+    "reference-image compression before video requests"
+  ],
+  "image_model_default": "@cf/runwayml/stable-diffusion-v1-5-img2img",
+  "vision_model_default": "gemini-3.8-flash",
+  "vision_model_fallback": "gemini-3.5-flash-lite",
+  "description_validation": "image-type-aware; phrase is advisory, not a hard rejection rule",
+  "reliability_features": [
+    "exponential backoff retry for vision requests",
+    "automatic vision model fallback",
+    "stateless Gemini Interactions API for image description",
+    "Cloudflare Workers AI image-to-image generation",
+    "per-instance best-effort generation rate limit"
+  ],
+  "image_provider": "Cloudflare Workers AI Free Tier",
+  "image_generation": "image-to-image"
+}
