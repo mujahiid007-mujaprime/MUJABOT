@@ -1,6 +1,6 @@
 {
   "project": "MUJABOT",
-  "version": "1.4.9",
+  "version": "1.5.0",
   "features": [
     "image description",
     "image-to-image generation",

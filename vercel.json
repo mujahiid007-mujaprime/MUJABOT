@@ -50,7 +50,7 @@
   ],
   "functions": {
     "api/engine/image.js": {
-      "maxDuration": 60
+      "maxDuration": 120
     },
     "api/engine/image-async.js": {
       "maxDuration": 30

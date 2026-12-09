@@ -3,7 +3,7 @@ import { isSameOrigin, parseImageDataUrl, readJson, sendJson } from '../../serve
 
 const engineConfig = getEngineConfig();
 
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 120 };
 
 
 const RATE_WINDOW_MS = 60_000;
@@ -35,6 +35,7 @@ function providerError(status, payload) {
 }
 
 export default async function handler(req, res) {
+  const startedAt = Date.now();
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method tidak didukung.' });
   if (!isSameOrigin(req)) return sendJson(res, 403, { error: 'Permintaan lintas situs ditolak.' });
   if (!allowRequest(req)) return sendJson(res, 429, { error: 'Batas MUJABOT: maksimal 10 permintaan gambar per menit.' });
@@ -58,25 +59,26 @@ export default async function handler(req, res) {
       ...(image ? { images: [image.dataUrl] } : {}),
     };
 
-    // Nano Banana Pro 2.1 is synchronous (~30–60s). MUJABOT AI documents HTTP 503
-    // as a no-charge temporary engine outage, so retry only 503 responses.
-    // Do not retry timeouts or 502 safety/generation failures to avoid duplicate work.
-    let response;
-    let payload = {};
-    const retryDelays = [0, 1800, 4200];
-    for (let attempt = 0; attempt < retryDelays.length; attempt += 1) {
-      if (retryDelays[attempt]) await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
-      response = await fetch(`${engineConfig.baseUrl}/api/v1/image`, {
-        method: 'POST',
-        headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(52_000),
-      });
-      payload = await response.json().catch(() => ({}));
-      if (response.status !== 503 || attempt === retryDelays.length - 1) break;
-    }
+    // Nano Banana Pro 2.1 is synchronous and the official preparation guide
+    // estimates ~30–60 seconds. This project allows a 120-second
+    // Vercel Function, so keep one upstream attempt and leave a generous response
+    // margin. Retrying inside this function can exceed Vercel's hard limit and
+    // may create duplicate billable generations. A 503 is returned immediately;
+    // the client fallback can then safely try another configured provider.
+    const response = await fetch(`${engineConfig.baseUrl}/api/v1/image`, {
+      method: 'POST',
+      headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody),
+      signal: AbortSignal.timeout(90_000),
+    });
+    const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload?.ok === false) {
       const failureStatus = response.ok ? 502 : response.status;
+      console.warn('[MUJABOT AI image] upstream response', {
+        status: response.status,
+        elapsedMs: Date.now() - startedAt,
+        refunded: Boolean(payload?.refunded),
+      });
       return sendJson(res, failureStatus, {
         error: providerError(failureStatus, payload),
         refunded: Boolean(payload?.refunded),
@@ -106,10 +108,17 @@ export default async function handler(req, res) {
     });
   } catch (error) {
     const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    console.error('[MUJABOT AI image] request failed', {
+      kind: timedOut ? 'timeout' : 'upstream_error',
+      errorName: error?.name || 'Error',
+      elapsedMs: Date.now() - startedAt,
+    });
     return sendJson(res, timedOut ? 504 : 502, {
       error: timedOut
-        ? 'Layanan belum menyelesaikan gambar dalam batas waktu server. Coba lagi; periksa riwayat/kredit sebelum mengirim ulang.'
+        ? 'Nano Banana Pro 2.1 berjalan sinkron dan dapat memerlukan 30–60 detik. Permintaan dihentikan setelah 90 detik; fungsi Vercel diberi batas 120 detik untuk menyelesaikan respons. Periksa riwayat/kredit sebelum mencoba lagi. Untuk proses yang lebih panjang, pilih fal.ai atau Replicate yang menggunakan antrean asinkron.'
         : 'Gagal menghubungi layanan gambar.',
+      retryable: false,
+      checkCreditsBeforeRetry: timedOut,
     });
   }
 }
