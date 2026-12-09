@@ -65,6 +65,17 @@ export async function compressReferenceImage(image) {
   throw new Error('Gambar referensi masih terlalu besar setelah kompresi. Pilih gambar dengan resolusi lebih rendah.');
 }
 
+function sanitizeGenerationPrompt(prompt = '') {
+  return String(prompt || '')
+    .replace(/\b(intimate|sensual|sexy|seductive|provocative|suggestive)\b/gi, 'professional')
+    .replace(/\bhead[ -]and[ -]shoulders\b/gi, 'upper-body portrait')
+    .replace(/\bclose[ -]?up\b/gi, 'upper-body portrait framing')
+    .replace(/\b(erotic|nude|naked|lingerie|underwear|bikini|cleavage)\b/gi, 'fully clothed')
+    .replace(/\b(teen|young girl|young boy|schoolgirl|schoolboy)\b/gi, 'adult person')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 async function readResponse(response) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -75,9 +86,10 @@ async function readResponse(response) {
   return payload;
 }
 
-export async function generateImageWithProvider({ provider, model, apiKey, prompt, image }) {
+export async function generateImageWithProvider({ provider, model, apiKey, prompt, image, aspect = 'auto' }) {
   if (!prompt?.trim()) throw new Error('Tuliskan prompt gambar terlebih dahulu.');
-  if (provider === 'gemini') return generateImage(apiKey, model || 'gemini-3.1-flash-image-preview', prompt, image);
+  const cleanedPrompt = sanitizeGenerationPrompt(prompt);
+  if (provider === 'gemini') return generateImage(apiKey, model || 'gemini-3.1-flash-image-preview', cleanedPrompt, image, aspect);
   if (!['fal', 'replicate', 'huggingface', 'nexrouter', 'engine'].includes(provider)) throw new Error('Penyedia gambar tidak dikenal.');
 
   const imageDataUrl = await compressReferenceImage(image);
@@ -87,7 +99,7 @@ export async function generateImageWithProvider({ provider, model, apiKey, promp
       const submitResponse = await fetch('/api/engine/image-async', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: prompt.trim(), aspect: 1 }),
+        body: JSON.stringify({ prompt: cleanedPrompt, aspect: aspect === '16:9' ? 2 : aspect === '9:16' ? 5 : 1 }),
       });
       const submitted = await readResponse(submitResponse);
       if (!submitted.jobId) throw new Error('MUJABOT Engine Omni Flash tidak mengembalikan job_id.');
@@ -106,7 +118,7 @@ export async function generateImageWithProvider({ provider, model, apiKey, promp
     const response = await fetch('/api/engine/image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: prompt.trim(), imageDataUrl, aspect: 'auto' }),
+      body: JSON.stringify({ prompt: cleanedPrompt, imageDataUrl, aspect: aspect === 'match_input' ? 'auto' : aspect || 'auto' }),
     });
     const payload = await readResponse(response);
     if (!payload.imageUrl) throw new Error('MUJABOT Engine tidak mengembalikan URL gambar.');
@@ -117,7 +129,7 @@ export async function generateImageWithProvider({ provider, model, apiKey, promp
     const response = await fetch('/api/image/nexrouter', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: model.trim(), prompt: prompt.trim(), imageDataUrl }),
+      body: JSON.stringify({ model: model.trim(), prompt: cleanedPrompt, imageDataUrl, aspect }),
     });
     const payload = await readResponse(response);
     if (!payload.imageDataUrl) throw new Error('NexRouter tidak mengembalikan gambar.');
@@ -127,7 +139,7 @@ export async function generateImageWithProvider({ provider, model, apiKey, promp
     const response = await fetch('/api/image/huggingface', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, prompt: prompt.trim(), imageDataUrl }),
+      body: JSON.stringify({ model, prompt: cleanedPrompt, imageDataUrl, aspect }),
     });
     const payload = await readResponse(response);
     if (!payload.imageDataUrl) throw new Error('Hugging Face tidak mengembalikan gambar.');
@@ -136,7 +148,7 @@ export async function generateImageWithProvider({ provider, model, apiKey, promp
   const submitResponse = await fetch('/api/image/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider, model, prompt: prompt.trim(), imageDataUrl }),
+    body: JSON.stringify({ provider, model, prompt: cleanedPrompt, imageDataUrl, aspect }),
   });
   const job = await readResponse(submitResponse);
   if (!job.jobId) throw new Error('Server tidak mengembalikan ID pekerjaan gambar.');
@@ -161,7 +173,7 @@ function fallbackEligible(error) {
   // Do not launch another paid generation in that ambiguous state.
   if (/timed?\s*out|timeout|melewati batas waktu|terlalu lama|masih berjalan/.test(message) || error?.status === 504) return false;
   const status = Number(error?.status || 0);
-  if ([400, 401, 402, 403, 404, 409, 413, 429, 503].includes(status)) return true;
+  if ([400, 401, 402, 403, 404, 409, 413, 422, 429, 500, 502, 503].includes(status)) return true;
   return /safety|filter keamanan|moderation|blocked|content policy|saldo|credit|balance|billing|quota|kuota|rate.?limit|429|503|401|402|403|404|unavailable|not available|not found|unsupported|invalid input|ditolak|menolak|kredit|exhausted|user is locked|provider.*gagal|model.*tidak tersedia/.test(message);
 }
 
@@ -185,6 +197,7 @@ export async function generateImageWithFallback({
   apiKey,
   prompt,
   image,
+  aspect = 'auto',
   providerStatus = {},
   nexrouterModels = [],
 }) {
@@ -217,6 +230,7 @@ export async function generateImageWithFallback({
         apiKey,
         prompt,
         image,
+        aspect,
       });
       return {
         imageUrl,

@@ -7,7 +7,7 @@ if errorlevel 1 (
   exit /b 1
 )
 echo Menghapus route lama yang tidak dipakai...
-git rm -r --ignore-unmatch api/nexabot app/api api/image
+git rm -r --ignore-unmatch app/api api/image
 if errorlevel 1 (
   echo Penghapusan gagal. Periksa status Git.
   pause

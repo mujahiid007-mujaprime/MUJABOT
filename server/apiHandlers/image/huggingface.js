@@ -49,29 +49,54 @@ function friendlyError(error) {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function inferWithRetry(client, model, prompt, image) {
+function sizeFromAspect(aspect = '1:1') {
+  const map = {
+    '1:1': { width: 1024, height: 1024 },
+    '4:5': { width: 1024, height: 1280 },
+    '5:4': { width: 1280, height: 1024 },
+    '3:2': { width: 1152, height: 768 },
+    '2:3': { width: 768, height: 1152 },
+    '16:9': { width: 1344, height: 768 },
+    '9:16': { width: 768, height: 1344 },
+  };
+  return map[aspect] || map['1:1'];
+}
+
+async function inferWithRetry(client, model, prompt, image, aspect = '1:1') {
   let lastError;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
       if (model === MODEL_TEXT_TO_IMAGE) {
+        const size = sizeFromAspect(aspect === 'auto' || aspect === 'match_input' ? '1:1' : aspect);
         return await client.textToImage({
           model,
           inputs: prompt,
           parameters: {
-            width: 1024,
-            height: 1024,
+            width: size.width,
+            height: size.height,
             num_inference_steps: 4,
           },
           provider: 'auto',
         }, { outputType: 'blob' });
       }
 
+      // @huggingface/inference's imageTextToImage helper reads inputs as a
+      // Blob. Passing the base64 string directly causes
+      // `args.inputs.arrayBuffer is not a function` before the request is sent.
+      const inputBlob = image
+        ? new Blob([Buffer.from(image.base64, 'base64')], { type: image.mimeType })
+        : null;
+      const targetSize = !['auto', 'match_input', ''].includes(aspect)
+        ? sizeFromAspect(aspect)
+        : null;
+
       return await client.imageTextToImage({
         model,
-        ...(image ? { inputs: image.base64 } : {}),
+        ...(inputBlob ? { inputs: inputBlob } : {}),
         parameters: {
           prompt,
           num_inference_steps: 28,
+          ...(targetSize ? { target_size: targetSize } : {}),
         },
         provider: 'auto',
       });
@@ -103,12 +128,13 @@ export default async function handler(req, res) {
     if (!ALLOWED_MODELS.has(model)) return sendJson(res, 400, { error: 'Model Hugging Face tidak termasuk daftar model yang diizinkan MUJABOT.' });
 
     const image = parseImageDataUrl(body.imageDataUrl);
+    const aspect = typeof body.aspect === 'string' ? body.aspect : '1:1';
     if (image && model !== MODEL_IMAGE_TO_IMAGE) {
       return sendJson(res, 400, { error: 'Foto referensi memerlukan model FLUX.2 Dev. Pilih model tersebut di MUJABOT.' });
     }
 
     const client = new InferenceClient(token);
-    const resultBlob = await inferWithRetry(client, model, prompt, image);
+    const resultBlob = await inferWithRetry(client, model, prompt, image, aspect);
     if (!resultBlob || typeof resultBlob.arrayBuffer !== 'function') {
       return sendJson(res, 502, { error: 'Hugging Face tidak mengembalikan data gambar yang dapat dibaca.' });
     }

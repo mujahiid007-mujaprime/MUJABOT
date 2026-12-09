@@ -61,6 +61,17 @@ const DEFAULT_IMAGE_MODELS = {
   nexrouter: '',
   engine: 'nano_banana_pro_2_1',
 };
+const IMAGE_ASPECT_OPTIONS = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'match_input', label: 'Ikuti rasio gambar referensi' },
+  { value: '1:1', label: 'Square · 1:1' },
+  { value: '4:5', label: 'Portrait · 4:5' },
+  { value: '2:3', label: 'Portrait · 2:3' },
+  { value: '9:16', label: 'Portrait · 9:16' },
+  { value: '5:4', label: 'Landscape · 5:4' },
+  { value: '3:2', label: 'Landscape · 3:2' },
+  { value: '16:9', label: 'Landscape · 16:9' },
+];
 
 const GEMINI_VOICES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus'];
 const ELEVEN_VOICES = [
@@ -421,6 +432,14 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, pro
   const [output, setOutput] = useState('');
   const [lastError, setLastError] = useState('');
   const [lightbox, setLightbox] = useState(false);
+  const [aspect, setAspect] = useState('auto');
+  const availableAspectOptions = provider === 'engine' && model === 'omni_flash_img'
+    ? IMAGE_ASPECT_OPTIONS.filter((option) => ['auto', '1:1', '16:9', '9:16'].includes(option.value))
+    : IMAGE_ASPECT_OPTIONS;
+
+  useEffect(() => {
+    if (provider === 'engine' && model === 'omni_flash_img' && !['auto', '1:1', '16:9', '9:16'].includes(aspect)) setAspect('auto');
+  }, [provider, model, aspect]);
 
   useEffect(() => {
     const onKey = (event) => { if (event.key === 'Escape') setLightbox(false); };
@@ -438,6 +457,7 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, pro
         apiKey,
         prompt,
         image,
+        aspect,
         providerStatus,
         nexrouterModels,
       });
@@ -471,6 +491,10 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, pro
           <SectionHeading eyebrow="02 / Prompt" title="Instruksi gambar" description="Tulis hasil visual yang ingin kamu buat." />
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Contoh: Buat potret editorial sinematik dengan pencahayaan studio lembut…" className="glass-input min-h-[170px] w-full resize-y rounded-[20px] p-4 text-sm leading-7" />
           <ImageProviderSelector provider={provider} setProvider={setProvider} model={model} setModel={setModel} providerStatus={providerStatus} nexrouterModels={nexrouterModels} />
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block"><span className="mb-1.5 block text-[10px] font-semibold text-white/45">Rasio gambar</span><select value={aspect} onChange={(event) => setAspect(event.target.value)} className="glass-input w-full rounded-xl px-3 py-3 text-xs">{availableAspectOptions.filter((option) => image ? true : option.value !== 'match_input').map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}</select></label>
+            <div className="rounded-2xl border border-white/8 bg-white/[.025] p-3.5 text-[10px] leading-5 text-white/40">Pilih rasio hasil gambar. Opsi <b className="text-white/65">Ikuti rasio gambar referensi</b> mempertahankan orientasi asli jika didukung provider. Omni Flash menyediakan 1:1, 16:9, dan 9:16.</div>
+          </div>
           
           <button onClick={run} disabled={loading || !prompt.trim()} className="primary-button mt-5 w-full">{loading ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />} {loading ? 'Menghasilkan gambar…' : 'Generate Gambar'}</button>
           {lastError && <div className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-300/[.05] p-3"><p className="text-xs font-bold text-amber-100">Gambar belum berhasil dibuat.</p><p className="mt-1 whitespace-pre-line text-[10px] leading-4 text-white/50">{lastError}</p><p className="mt-2 text-[10px] leading-4 text-white/40">MUJABOT sudah mencoba provider alternatif yang tersedia. Periksa saldo, izin model, dan status token jika semua percobaan gagal.</p><button onClick={retryWithFallback} disabled={loading} className="glass-button mt-3 w-full !rounded-xl !py-2.5 !text-xs"><RefreshCw size={13} /> Coba lagi dengan fallback otomatis</button></div>}
@@ -490,9 +514,28 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, apiKey, toast, pro
   );
 }
 
+function buildSafePoseRenderPrompt(pose, scene = '') {
+  const cleanScene = String(scene || '').trim();
+  const cleanAngle = String(pose?.angle || 'Eye-Level').trim();
+  const cleanTitle = String(pose?.title || 'Professional portrait').trim();
+  const cleanDetail = String(pose?.prompt || '').trim();
+  return [
+    'Create a clean, professional portrait using the provided reference image.',
+    'Preserve the same adult subject, identity, clothing, accessories, and overall visual style.',
+    'Keep the clothing modest, fully clothed, and non-transparent.',
+    `Use this camera angle or framing: ${cleanAngle}.`,
+    `Variation goal: ${cleanTitle}.`,
+    cleanScene ? `Additional scene direction: ${cleanScene}.` : 'Keep the background and lighting naturally consistent with the reference image.',
+    cleanDetail ? `Extra pose direction: ${cleanDetail}.` : '',
+    'Keep the pose natural, neutral, safe, and appropriate for editorial or catalog photography.',
+    'Do not create sensual, provocative, or suggestive posing. Keep the result respectful and realistic.',
+  ].filter(Boolean).join(' ');
+}
+
 function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, model, setModel, providerStatus, nexrouterModels }) {
   const [count, setCount] = useState(4);
   const [scene, setScene] = useState('');
+  const [aspect, setAspect] = useState('match_input');
   const [planning, setPlanning] = useState(false);
   const [poses, setPoses] = useState([]);
   const [lightboxIndex, setLightboxIndex] = useState(-1);
@@ -521,8 +564,9 @@ function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, mod
         provider: providerOverride,
         model: modelOverride,
         apiKey,
-        prompt: pose.prompt,
+        prompt: buildSafePoseRenderPrompt(pose, scene),
         image: refImage,
+        aspect,
         providerStatus,
         nexrouterModels,
       });
@@ -616,6 +660,10 @@ function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, mod
             <input type="range" min="1" max="10" step="1" value={count} onChange={(e) => setCount(Number(e.target.value))} className="range-slider w-full cursor-pointer" />
             <div className="mt-1 flex justify-between text-[10px] text-white/35"><span>1 pose</span><span>10 pose</span></div>
           </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block"><span className="mb-2 block text-sm font-bold text-white/85">Rasio pose</span><select value={aspect} onChange={(e) => setAspect(e.target.value)} className="glass-input w-full rounded-2xl px-3.5 py-3 text-sm">{IMAGE_ASPECT_OPTIONS.map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}</select></label>
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-3.5 text-[11px] leading-5 text-white/40">Studio Pose sekarang memakai prompt render yang lebih aman dan netral supaya peluang lolos filter provider lebih tinggi. Jika tetap gagal, cek saldo provider serta filter konten pada mesin yang dipilih.</div>
+          </div>
           <div className="mt-4"><label className="mb-2 block text-sm font-bold text-white/85">Instruksi scene / style <span className="font-normal text-white/35">(opsional)</span></label><textarea value={scene} onChange={(e) => setScene(e.target.value)} placeholder="Contoh: editorial fashion di studio minimalis, pencahayaan softbox…" className="glass-input min-h-[105px] w-full resize-y rounded-2xl p-3.5 text-sm leading-6" /></div>
           <button onClick={startStudio} disabled={isBusy || !image} className="primary-button mt-5 w-full">{isBusy ? <LoaderCircle size={17} className="animate-spin" /> : <Layers size={17} />} {planning ? 'Merencanakan pose…' : batchRunning ? 'Menghasilkan pose…' : 'Mulai Studio Pose'}</button>
           <p className="mt-3 text-center text-[10px] leading-4 text-white/35">Perencanaan pose memakai Gemini. Jika mesin utama menolak permintaan, MUJABOT mencoba mesin alternatif yang sudah dikonfigurasi.</p>
@@ -652,6 +700,7 @@ function VideoWatermarkTool({ src, onClose, toast }) {
   const [dimensions, setDimensions] = useState({ width: 16, height: 9 });
   const [selecting, setSelecting] = useState(false);
   const [selection, setSelection] = useState(null);
+  const [mode, setMode] = useState('crop');
   const [blurStrength, setBlurStrength] = useState(18);
   const [processing, setProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -698,7 +747,14 @@ function VideoWatermarkTool({ src, onClose, toast }) {
   const processVideo = async () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth || !video.videoHeight) return setError('Video belum siap. Tunggu sampai preview selesai dimuat.');
-    if (!selection || selection.w < 0.008 || selection.h < 0.008) return setError('Tandai area watermark terlebih dahulu dengan menarik kotak pada video.');
+    if (!selection || selection.w < 0.008 || selection.h < 0.008) {
+      return setError(mode === 'crop'
+        ? 'Pilih area video yang ingin dipertahankan dengan menarik kotak pada video.'
+        : 'Tandai area watermark terlebih dahulu dengan menarik kotak pada video.');
+    }
+    if (mode === 'crop' && (selection.w < 0.18 || selection.h < 0.18)) {
+      return setError('Area crop terlalu kecil. Pilih bagian video yang lebih luas agar hasil tetap layak ditonton.');
+    }
     if (!window.MediaRecorder || typeof document.createElement('canvas').captureStream !== 'function') {
       return setError('Browser ini belum mendukung pemrosesan video lokal. Gunakan Chrome atau Edge versi terbaru.');
     }
@@ -729,9 +785,15 @@ function VideoWatermarkTool({ src, onClose, toast }) {
         });
       }
 
+      const isCrop = mode === 'crop';
+      const cropX = Math.max(0, Math.round(selection.x * video.videoWidth));
+      const cropY = Math.max(0, Math.round(selection.y * video.videoHeight));
+      const cropWidth = Math.max(1, Math.min(video.videoWidth - cropX, Math.round(selection.w * video.videoWidth)));
+      const cropHeight = Math.max(1, Math.min(video.videoHeight - cropY, Math.round(selection.h * video.videoHeight)));
+
       const canvas = document.createElement('canvas');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+      canvas.width = isCrop ? cropWidth : video.videoWidth;
+      canvas.height = isCrop ? cropHeight : video.videoHeight;
       const context = canvas.getContext('2d', { alpha: false });
       if (!context) throw new Error('Tidak dapat membuat kanvas pemrosesan video.');
 
@@ -762,10 +824,10 @@ function VideoWatermarkTool({ src, onClose, toast }) {
         if (recorder?.state && recorder.state !== 'inactive') recorder.stop();
       };
 
-      const x = Math.round(selection.x * canvas.width);
-      const y = Math.round(selection.y * canvas.height);
-      const width = Math.max(1, Math.round(selection.w * canvas.width));
-      const height = Math.max(1, Math.round(selection.h * canvas.height));
+      const x = Math.round(selection.x * video.videoWidth);
+      const y = Math.round(selection.y * video.videoHeight);
+      const width = Math.max(1, Math.round(selection.w * video.videoWidth));
+      const height = Math.max(1, Math.round(selection.h * video.videoHeight));
       let lastProgress = -1;
 
       const drawFrame = () => {
@@ -775,14 +837,20 @@ function VideoWatermarkTool({ src, onClose, toast }) {
           return;
         }
         context.filter = 'none';
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        context.save();
-        context.beginPath();
-        context.rect(x, y, width, height);
-        context.clip();
-        context.filter = `blur(${blurStrength}px)`;
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        context.restore();
+        if (isCrop) {
+          // Keep only the selected rectangle. Watermarks outside this area
+          // are removed by cropping the frame, not covered with blur.
+          context.drawImage(video, cropX, cropY, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+        } else {
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          context.save();
+          context.beginPath();
+          context.rect(x, y, width, height);
+          context.clip();
+          context.filter = `blur(${blurStrength}px)`;
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          context.restore();
+        }
         const nextProgress = Number.isFinite(video.duration) && video.duration > 0
           ? Math.min(1, video.currentTime / video.duration)
           : 0;
@@ -806,8 +874,11 @@ function VideoWatermarkTool({ src, onClose, toast }) {
       if (!blob.size) throw new Error('File hasil kosong. Pastikan video dapat diputar sampai selesai.');
       const extension = actualMime.includes('mp4') ? 'mp4' : 'webm';
       setOutputFormat(extension.toUpperCase());
-      downloadBlob(blob, `mujabot-video-watermark-clean.${extension}`);
-      toast(`Video selesai diproses dan diunduh sebagai ${extension.toUpperCase()}.`);
+      const outputName = isCrop ? 'mujabot-video-cropped-no-watermark' : 'mujabot-video-watermark-blurred';
+      downloadBlob(blob, `${outputName}.${extension}`);
+      toast(isCrop
+        ? `Area video di luar crop dipotong. File diunduh sebagai ${extension.toUpperCase()}.`
+        : `Area watermark disamarkan. File diunduh sebagai ${extension.toUpperCase()}.`);
     } catch (processingError) {
       window.cancelAnimationFrame(rafId);
       setError(processingError.message || 'Pemrosesan video gagal.');
@@ -827,7 +898,7 @@ function VideoWatermarkTool({ src, onClose, toast }) {
           <div>
             <div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.22em] text-emerald-300/75"><span className="h-1.5 w-1.5 rounded-full bg-lime-300" /> MUJABOT LOCAL VIDEO TOOL</div>
             <h2 className="font-display text-2xl font-bold text-white">Hapus / Samarkan Watermark</h2>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-white/45">Tandai area watermark dengan menarik kotak pada video. MUJABOT mengaburkan area itu langsung di browser; video tidak diunggah ulang.</p>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-white/45">Pilih crop untuk membuang bagian tepi video yang memuat watermark, atau blur untuk menyamarkannya. Pemrosesan dilakukan lokal di browser.</p>
           </div>
           <button onClick={onClose} disabled={processing} className="rounded-xl border border-white/15 bg-white/[.04] p-2 text-white/60 hover:bg-white/10 disabled:opacity-40" aria-label="Tutup"><X size={18} /></button>
         </div>
@@ -836,25 +907,33 @@ function VideoWatermarkTool({ src, onClose, toast }) {
           <div ref={stageRef} className="relative w-full overflow-hidden rounded-2xl border border-white/10 bg-black" style={{ aspectRatio: `${dimensions.width}/${dimensions.height}` }}>
             <video ref={videoRef} src={src} controls={!selecting && !processing} playsInline preload="metadata" onLoadedMetadata={(event) => setDimensions({ width: event.currentTarget.videoWidth || 16, height: event.currentTarget.videoHeight || 9 })} className="absolute inset-0 h-full w-full object-contain" />
             {selecting && <div className="absolute inset-0 z-10 cursor-crosshair touch-none" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} />}
-            {selection && <div className="pointer-events-none absolute z-20 border-2 border-lime-300 bg-emerald-300/20 shadow-[0_0_0_9999px_rgba(0,0,0,.10)]" style={{ left: `${selection.x * 100}%`, top: `${selection.y * 100}%`, width: `${selection.w * 100}%`, height: `${selection.h * 100}%` }} />}
+            {selection && <div className={`pointer-events-none absolute z-20 border-2 border-lime-300 bg-emerald-300/20 ${mode === 'crop' ? 'shadow-[0_0_0_9999px_rgba(0,0,0,.58)]' : 'shadow-[0_0_0_9999px_rgba(0,0,0,.10)]'}`} style={{ left: `${selection.x * 100}%`, top: `${selection.y * 100}%`, width: `${selection.w * 100}%`, height: `${selection.h * 100}%` }} />}
             {processing && <div className="absolute inset-x-0 bottom-0 z-30 h-1.5 bg-white/10"><div className="h-full bg-gradient-to-r from-emerald-400 to-lime-300 transition-[width]" style={{ width: `${progress}%` }} /></div>}
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 md:grid-cols-[1fr_auto] md:items-center">
-          <div className="rounded-2xl border border-white/10 bg-black/20 p-3.5">
-            <div className="flex items-center justify-between gap-3"><label className="text-xs font-bold text-white/80">Kekuatan blur</label><span className="text-xs font-bold text-lime-200">{blurStrength}px</span></div>
-            <input type="range" min="8" max="42" step="2" value={blurStrength} onChange={(event) => setBlurStrength(Number(event.target.value))} disabled={processing} className="range-slider mt-3 w-full" />
-            <p className="mt-1 text-[10px] text-white/35">Pilih area kecil yang menutupi watermark, bukan seluruh objek penting.</p>
-          </div>
+        <div className="mt-4 space-y-3">
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => { setSelection(null); setSelecting(true); }} disabled={processing} className="glass-button">{selection ? 'Pilih ulang area' : 'Pilih area watermark'}</button>
-            <button onClick={processVideo} disabled={processing || !selection} className="primary-button">{processing ? <LoaderCircle size={15} className="animate-spin" /> : <ShieldCheck size={15} />} {processing ? `Memproses ${progress}%` : 'Proses & Download'}</button>
+            <button type="button" onClick={() => { setMode('crop'); setSelection(null); setSelecting(false); setError(''); }} disabled={processing} className={`glass-button ${mode === 'crop' ? '!border-emerald-300/40 !bg-emerald-300/10 !text-emerald-100' : ''}`}>Hapus dengan crop</button>
+            <button type="button" onClick={() => { setMode('blur'); setSelection(null); setSelecting(false); setError(''); }} disabled={processing} className={`glass-button ${mode === 'blur' ? '!border-emerald-300/40 !bg-emerald-300/10 !text-emerald-100' : ''}`}>Samarkan dengan blur</button>
+          </div>
+          <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="rounded-2xl border border-white/10 bg-black/20 p-3.5">
+              {mode === 'crop' ? (
+                <><p className="text-xs font-bold text-white/80">Area video yang dipertahankan</p><p className="mt-1 text-[10px] leading-5 text-white/35">Tarik kotak pada bagian video yang ingin disimpan. Watermark harus berada di luar kotak, biasanya di sudut atau tepi video.</p></>
+              ) : (
+                <><div className="flex items-center justify-between gap-3"><label className="text-xs font-bold text-white/80">Kekuatan blur</label><span className="text-xs font-bold text-lime-200">{blurStrength}px</span></div><input type="range" min="8" max="42" step="2" value={blurStrength} onChange={(event) => setBlurStrength(Number(event.target.value))} disabled={processing} className="range-slider mt-3 w-full" /><p className="mt-1 text-[10px] text-white/35">Pilih area kecil yang menutupi watermark, bukan seluruh objek penting.</p></>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => { setSelection(null); setSelecting(true); }} disabled={processing} className="glass-button">{selection ? 'Pilih ulang area' : mode === 'crop' ? 'Pilih area yang disimpan' : 'Tandai area watermark'}</button>
+              <button onClick={processVideo} disabled={processing || !selection} className="primary-button">{processing ? <LoaderCircle size={15} className="animate-spin" /> : <ShieldCheck size={15} />} {processing ? `Memproses ${progress}%` : mode === 'crop' ? 'Crop & Download' : 'Blur & Download'}</button>
+            </div>
           </div>
         </div>
 
         <div className="mt-3 rounded-xl border border-amber-300/15 bg-amber-300/[.045] p-3 text-[10px] leading-5 text-amber-100/65">
-          <b>Catatan format:</b> MUJABOT akan mengunduh MP4 jika browser mendukung encoder MP4; jika tidak, hasilnya WebM. Audio asli disertakan jika tersedia. Metode ini menyamarkan area dengan blur, bukan AI inpainting yang merekonstruksi latar. Gunakan hanya pada video yang kamu miliki atau berhak edit.
+          <b>Catatan format:</b> MP4 akan digunakan jika browser mendukung encoder MP4; jika tidak, hasilnya WebM. Audio asli disertakan jika tersedia. Mode crop benar-benar membuang bagian frame di luar kotak, tetapi dapat mengubah komposisi dan rasio video. Mode blur hanya menyamarkan area; AI inpainting untuk merekonstruksi latar belum terintegrasi. Gunakan hanya pada video yang kamu miliki atau berhak edit.
         </div>
         {outputFormat && <p className="mt-3 text-xs font-semibold text-emerald-200">Format ekspor terakhir: {outputFormat}</p>}
         {error && <p className="mt-3 rounded-xl border border-rose-300/15 bg-rose-300/[.05] p-3 text-xs text-rose-100/80">{error}</p>}
@@ -1058,7 +1137,7 @@ function ModuleGenerateVideo({ providerStatus = {}, health = {}, setHealth, toas
           <button onClick={() => refreshStatus()} disabled={checking} className="glass-button flex-1">{checking ? <LoaderCircle size={15} className="animate-spin" /> : <RefreshCw size={15} />} Perbarui status API</button>
           <button onClick={() => { if (jobId && job?.status === 'done') window.location.assign(`/api/engine/video-download?id=${encodeURIComponent(jobId)}`); }} disabled={!jobId || job?.status !== 'done'} className="glass-button flex-1"><Download size={15} /> Download MP4</button>
         </div>
-        {job?.status === 'done' && <div className="mt-3 rounded-xl border border-emerald-300/15 bg-emerald-300/[.045] p-3"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-bold text-white/80">Hapus / Samarkan Watermark</p><p className="mt-1 text-[10px] leading-4 text-white/45">Pilih area watermark dan proses secara lokal di browser. Audio video tetap dipertahankan jika didukung.</p></div><button type="button" onClick={() => setWatermarkOpen(true)} className="glass-button shrink-0"><ShieldCheck size={14} /> Buka alat watermark</button></div></div>}
+        {job?.status === 'done' && <div className="mt-3 rounded-xl border border-emerald-300/15 bg-emerald-300/[.045] p-3"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-xs font-bold text-white/80">Hapus / Samarkan Watermark</p><p className="mt-1 text-[10px] leading-4 text-white/45">Crop untuk membuang bagian tepi yang memuat watermark, atau gunakan blur. Pemrosesan lokal di browser.</p></div><button type="button" onClick={() => setWatermarkOpen(true)} className="glass-button shrink-0"><ShieldCheck size={14} /> Buka alat watermark</button></div></div>}
         <p className="mt-3 text-[10px] leading-4 text-white/30">Catatan: video hasil tersedia sementara pada server penyedia. Unduh dan simpan video ke perangkat setelah proses selesai.</p>
       </GlassCard>
       {watermarkOpen && videoPreviewUrl && <VideoWatermarkTool src={videoPreviewUrl} onClose={() => setWatermarkOpen(false)} toast={toast} />}
@@ -1252,7 +1331,7 @@ export default function App() {
           <aside className={`glass-sidebar fixed inset-y-3 left-3 z-[60] flex w-[min(300px,calc(100vw-24px))] flex-col rounded-[28px] p-5 transition-transform duration-300 md:sticky md:top-4 md:mx-4 md:my-4 md:h-[calc(100vh-32px)] md:w-72 md:shrink-0 md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-[120%]'}`}>
             <div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center bg-transparent"><img src="/mujabot-logo.webp" alt="Logo MUJABOT" className="h-12 w-12 object-contain bg-transparent" /></div><div className="font-display text-[22px] font-extrabold tracking-tight text-white">MUJA<span className="text-lime-300">BOT</span></div></div><button onClick={() => setSidebarOpen(false)} className="rounded-xl p-2 text-white/40 hover:bg-white/10 md:hidden"><X size={18} /></button></div>
             <div className="mt-10"><div className="mb-3 px-2 text-[9px] font-extrabold uppercase tracking-[.22em] text-white/30">Workspace</div><nav className="flex flex-col gap-2">{NAV_ITEMS.map((item) => { const Icon = item.icon; return <button key={item.id} onClick={() => switchTab(item.id)} className={`nav-item ${activeTab === item.id ? 'active' : ''}`}><Icon size={19} className={activeTab === item.id ? 'text-emerald-200' : 'text-white/45'} /><span className="flex-1"><span className="block">{item.label}</span><span className={`mt-0.5 block text-[10px] font-normal ${activeTab === item.id ? 'text-emerald-100/55' : 'text-white/30'}`}>{item.subtitle}</span></span><span className="nav-dot" /></button>; })}</nav></div>
-            <div className="mt-auto space-y-3 pt-8"><div className="rounded-[20px] border border-white/10 bg-black/20 p-3.5"><div className="mb-3 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.15em] text-white/40">API Status</span><span className="flex items-center gap-1.5 text-[9px] font-bold text-white/35"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> CLIENT + SERVER</span></div><div className="space-y-2"><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> Gemini</span><span className={`flex items-center gap-1 text-[10px] font-bold ${geminiReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${geminiReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{geminiReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><AudioLines size={13} /> ElevenLabs</span><span className={`flex items-center gap-1 text-[10px] font-bold ${elevenReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${elevenReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{elevenReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> fal.ai</span><span className={`text-[10px] font-bold ${providerStatus.fal ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.fal ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Replicate</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.replicate ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Hugging Face</span><span className={`text-[10px] font-bold ${providerStatus.huggingface ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.huggingface ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Zap size={13} /> NexRouter</span><span className={`text-[10px] font-bold ${providerStatus.nexrouter ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.nexrouter ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Video size={13} /> MUJABOT AI</span><span className={`text-[10px] font-bold ${engineHealth.reachable ? 'text-emerald-200' : providerStatus.engine ? 'text-lime-200' : 'text-amber-200/75'}`}>{engineHealth.reachable ? 'CONNECTED' : providerStatus.engine ? 'CONFIGURED' : 'NOT SET'}</span></div></div></div><button onClick={() => setSettingsOpen(true)} className="glass-button w-full justify-start !rounded-2xl !py-3"><Settings size={16} /> API Settings <KeyRound size={14} className="ml-auto text-white/35" /></button><div className="px-2 pt-1 text-center text-[9px] text-white/25">MUJABOT STUDIO · v1.4.7</div></div>
+            <div className="mt-auto space-y-3 pt-8"><div className="rounded-[20px] border border-white/10 bg-black/20 p-3.5"><div className="mb-3 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.15em] text-white/40">API Status</span><span className="flex items-center gap-1.5 text-[9px] font-bold text-white/35"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> CLIENT + SERVER</span></div><div className="space-y-2"><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> Gemini</span><span className={`flex items-center gap-1 text-[10px] font-bold ${geminiReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${geminiReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{geminiReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><AudioLines size={13} /> ElevenLabs</span><span className={`flex items-center gap-1 text-[10px] font-bold ${elevenReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${elevenReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{elevenReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> fal.ai</span><span className={`text-[10px] font-bold ${providerStatus.fal ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.fal ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Replicate</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.replicate ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Hugging Face</span><span className={`text-[10px] font-bold ${providerStatus.huggingface ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.huggingface ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Zap size={13} /> NexRouter</span><span className={`text-[10px] font-bold ${providerStatus.nexrouter ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.nexrouter ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Video size={13} /> MUJABOT AI</span><span className={`text-[10px] font-bold ${engineHealth.reachable ? 'text-emerald-200' : providerStatus.engine ? 'text-lime-200' : 'text-amber-200/75'}`}>{engineHealth.reachable ? 'CONNECTED' : providerStatus.engine ? 'CONFIGURED' : 'NOT SET'}</span></div></div></div><button onClick={() => setSettingsOpen(true)} className="glass-button w-full justify-start !rounded-2xl !py-3"><Settings size={16} /> API Settings <KeyRound size={14} className="ml-auto text-white/35" /></button><div className="px-2 pt-1 text-center text-[9px] text-white/25">MUJABOT STUDIO · v1.4.9</div></div>
           </aside>
         </>}
 

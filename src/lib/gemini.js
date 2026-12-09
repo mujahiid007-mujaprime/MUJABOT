@@ -93,7 +93,7 @@ export async function generateDescription(apiKey, image) {
   return text;
 }
 
-export async function generateImage(apiKey, model, prompt, image) {
+export async function generateImage(apiKey, model, prompt, image, aspect = 'auto') {
   if (!apiKey) throw new Error('Masukkan Google Gemini API Key melalui API Settings terlebih dahulu.');
   if (!prompt.trim()) throw new Error('Tuliskan prompt gambar terlebih dahulu.');
   const parts = [];
@@ -104,7 +104,10 @@ export async function generateImage(apiKey, model, prompt, image) {
     apiKey,
     model,
     parts,
-    generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+    generationConfig: {
+      responseModalities: ['TEXT', 'IMAGE'],
+      ...(!['auto', 'match_input', ''].includes(aspect) ? { imageConfig: { aspectRatio: aspect } } : {}),
+    },
   });
   const imageUrl = extractImage(result);
   if (!imageUrl) {

@@ -5,7 +5,7 @@ git rev-parse --show-toplevel >/dev/null 2>&1 || {
   exit 1
 }
 echo "Menghapus route lama yang tidak dipakai..."
-git rm -r --ignore-unmatch api/nexabot app/api api/image
+git rm -r --ignore-unmatch app/api api/image
 echo
 echo "File yang terhapus sudah di-stage. Periksa daftar berikut:"
 git status --short

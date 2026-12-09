@@ -5,17 +5,25 @@ const ALLOWED_REPLICATE_MODELS = new Set([
   'black-forest-labs/flux-kontext-pro',
 ]);
 
-async function pollFal(jobId) {
+async function pollFal(jobId, model) {
   const key = process.env.FAL_KEY;
   if (!key) throw new Error('FAL_KEY belum dipasang di Vercel.');
-  const statusResponse = await fetch(`https://queue.fal.run/blackforestlabs/flux-3/requests/${encodeURIComponent(jobId)}/status`, {
+  // FLUX.3 Klein uses an endpoint path below the `flux-3/klein` app.
+  // Queue status/result URLs must include that app path (but not the
+  // trailing `text-to-image` or `edit-image` endpoint path).
+  const queueBase = model === 'blackforestlabs/flux-3/klein'
+    ? 'https://queue.fal.run/blackforestlabs/flux-3/klein/requests'
+    : null;
+  if (!queueBase) throw new Error('Model fal.ai tidak dikenali untuk pemeriksaan antrean.');
+  const requestUrl = `${queueBase}/${encodeURIComponent(jobId)}`;
+  const statusResponse = await fetch(`${requestUrl}/status`, {
     headers: { Authorization: `Key ${key}` },
   });
   const status = await statusResponse.json().catch(() => ({}));
   if (!statusResponse.ok) throw new Error(safeErrorMessage(status, `Gagal memeriksa antrean fal.ai (HTTP ${statusResponse.status}).`));
   if (status.status !== 'COMPLETED') return { status: status.status === 'IN_QUEUE' ? 'queued' : 'processing', queuePosition: status.queue_position };
 
-  const resultResponse = await fetch(`https://queue.fal.run/blackforestlabs/flux-3/requests/${encodeURIComponent(jobId)}`, {
+  const resultResponse = await fetch(requestUrl, {
     headers: { Authorization: `Key ${key}` },
   });
   const result = await resultResponse.json().catch(() => ({}));
@@ -45,7 +53,7 @@ export default async function handler(req, res) {
   const { provider, jobId, model } = req.query || {};
   if (typeof jobId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(jobId)) return sendJson(res, 400, { error: 'ID pekerjaan tidak valid.' });
   try {
-    if (provider === 'fal') return sendJson(res, 200, await pollFal(jobId));
+    if (provider === 'fal') return sendJson(res, 200, await pollFal(jobId, model));
     if (provider === 'replicate') {
       if (!ALLOWED_REPLICATE_MODELS.has(model)) return sendJson(res, 400, { error: 'Model Replicate tidak valid.' });
       return sendJson(res, 200, await pollReplicate(jobId));

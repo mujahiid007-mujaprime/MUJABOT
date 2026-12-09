@@ -25,7 +25,7 @@ ZIP ini adalah source code yang sudah diperbaiki. Website Vercel baru memakai pe
 - Modul video sekarang mengimpor helper kompresi secara eksplisit dari `src/lib/imageProviders.js`, menggunakan alias `compressReferenceImageForVideo`.
 - Studio Pose dan Generate Video memakai helper kompresi gambar referensi yang sama.
 - Kompresi JPEG menjaga payload di bawah 1,4 juta karakter, sesuai batas server MUJABOT.
-- Instruksi perencanaan pose dibuat lebih netral dan profesional. Nexabot tetap dapat menolak gambar atau prompt melalui filter keselamatannya.
+- Instruksi perencanaan pose dibuat lebih netral dan profesional. Layanan model tetap dapat menolak gambar atau prompt melalui filter keselamatannya.
 
 ## Jika error video masih muncul
 
@@ -33,4 +33,4 @@ Jika footer sudah `v1.4.4` tetapi browser masih menampilkan `compressReferenceIm
 
 ## Catatan Studio Pose
 
-Pesan `Image was blocked by the safety filter` berasal dari layanan model Nexabot. MUJABOT tidak dapat mematikan atau melewati filter tersebut. Gunakan prompt netral, pakaian sopan, dan pose katalog/editorial; jika tetap diblokir, coba provider/model lain atau gambar referensi lain.
+Pesan `Image was blocked by the safety filter` berasal dari filter keamanan layanan model. MUJABOT tidak dapat mematikan atau melewati filter tersebut. Gunakan prompt netral, pakaian sopan, dan pose katalog/editorial; jika tetap diblokir, coba provider/model lain atau gambar referensi lain.

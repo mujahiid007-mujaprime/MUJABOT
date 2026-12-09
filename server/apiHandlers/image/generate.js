@@ -29,7 +29,20 @@ function validatePrompt(prompt) {
   return prompt.trim();
 }
 
-async function submitFal({ prompt, image }) {
+function falImageSize(aspect = '1:1') {
+  const map = {
+    '1:1': { width: 1024, height: 1024 },
+    '4:5': { width: 1024, height: 1280 },
+    '5:4': { width: 1280, height: 1024 },
+    '3:2': { width: 1152, height: 768 },
+    '2:3': { width: 768, height: 1152 },
+    '16:9': { width: 1344, height: 768 },
+    '9:16': { width: 768, height: 1344 },
+  };
+  return map[aspect] || map['1:1'];
+}
+
+async function submitFal({ prompt, image, aspect = '1:1' }) {
   const key = process.env.FAL_KEY;
   if (!key) throw new Error('FAL_KEY belum dipasang di Vercel. Buka Project Settings → Environment Variables.');
   const endpoint = image
@@ -42,9 +55,11 @@ async function submitFal({ prompt, image }) {
   };
   if (image) {
     input.image_urls = [image.dataUrl];
-    // Leave image_size unset so FLUX.3 Klein preserves the reference aspect ratio.
+    // Preserve the reference ratio for Auto/Match input; an explicit ratio
+    // requests a deliberate output canvas size from FLUX.3 Klein Edit.
+    if (!['auto', 'match_input', ''].includes(aspect)) input.image_size = falImageSize(aspect);
   } else {
-    input.image_size = { width: 1024, height: 1024 };
+    input.image_size = falImageSize(aspect);
   }
 
   const response = await fetch(`https://queue.fal.run/${endpoint}`, {
@@ -70,7 +85,7 @@ async function submitFal({ prompt, image }) {
   return { jobId: payload.request_id, provider: 'fal', model: 'blackforestlabs/flux-3/klein', status: 'queued' };
 }
 
-async function submitReplicate({ prompt, image, model }) {
+async function submitReplicate({ prompt, image, model, aspect = '1:1' }) {
   const key = process.env.REPLICATE_API_TOKEN;
   if (!key) throw new Error('REPLICATE_API_TOKEN belum dipasang di Vercel. Buka Project Settings → Environment Variables.');
   if (!ALLOWED_REPLICATE_MODELS.has(model)) throw new Error('Model Replicate belum didukung oleh konfigurasi MUJABOT.');
@@ -80,9 +95,10 @@ async function submitReplicate({ prompt, image, model }) {
   if (model === 'black-forest-labs/flux-schnell' && image) {
     throw new Error('FLUX Schnell adalah text-to-image. Untuk mengedit foto referensi, pilih FLUX Kontext Pro.');
   }
+  const normalizedAspect = aspect === 'auto' ? '1:1' : aspect;
   const input = model.endsWith('flux-kontext-pro')
-    ? { prompt, input_image: image.dataUrl, aspect_ratio: 'match_input_image', output_format: 'jpg', safety_tolerance: 2, prompt_upsampling: true }
-    : { prompt, aspect_ratio: '1:1', output_format: 'jpg', output_quality: 85, num_outputs: 1, num_inference_steps: 4 };
+    ? { prompt, input_image: image.dataUrl, aspect_ratio: aspect === 'match_input' || aspect === 'auto' ? 'match_input_image' : normalizedAspect, output_format: 'jpg', safety_tolerance: 2, prompt_upsampling: true }
+    : { prompt, aspect_ratio: normalizedAspect === 'match_input' ? '1:1' : normalizedAspect, output_format: 'jpg', output_quality: 85, num_outputs: 1, num_inference_steps: 4 };
 
   const response = await fetch(`https://api.replicate.com/v1/models/${model}/predictions`, {
     method: 'POST',
@@ -108,8 +124,9 @@ export default async function handler(req, res) {
     const provider = body.provider;
     const prompt = validatePrompt(body.prompt);
     const image = parseImageDataUrl(body.imageDataUrl);
-    if (provider === 'fal') return sendJson(res, 200, await submitFal({ prompt, image }));
-    if (provider === 'replicate') return sendJson(res, 200, await submitReplicate({ prompt, image, model: body.model }));
+    const aspect = typeof body.aspect === 'string' ? body.aspect : '1:1';
+    if (provider === 'fal') return sendJson(res, 200, await submitFal({ prompt, image, aspect }));
+    if (provider === 'replicate') return sendJson(res, 200, await submitReplicate({ prompt, image, model: body.model, aspect }));
     return sendJson(res, 400, { error: 'Provider tidak valid. Pilih fal.ai atau Replicate.' });
   } catch (error) {
     const status = Number.isInteger(error?.status)

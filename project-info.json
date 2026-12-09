@@ -1,6 +1,6 @@
 {
   "project": "MUJABOT",
-  "version": "1.4.7",
+  "version": "1.4.9",
   "features": [
     "image description",
     "image-to-image generation",
@@ -14,7 +14,11 @@
     "MUJABOT Engine asynchronous video generation",
     "reference-image compression before video requests",
     "automatic image-provider fallback after clear provider rejection",
-    "transparent MUJABOT logo lockup"
+    "transparent MUJABOT logo lockup",
+    "FLUX.3 Klein queue polling path correction",
+    "Hugging Face image-to-image Blob input correction",
+    "image generation aspect ratio support",
+    "video watermark crop mode"
   ],
   "image_model_default": "@cf/runwayml/stable-diffusion-v1-5-img2img",
   "vision_model_default": "gemini-3.8-flash",

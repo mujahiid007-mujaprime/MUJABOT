@@ -12,12 +12,11 @@ Paket v1.4.5 yang bersih berisi 10 endpoint:
 - 1 function `api/image.js`
 - 9 function di `api/engine/`
 
-Namun, source versi sebelumnya memiliki folder `api/nexabot/` (9 endpoint lama) dan `app/api/` (route lama). Upload ZIP sebagai file baru ke GitHub tidak otomatis menghapus file lama. Jika file lama tetap ada, Vercel menghitungnya bersama endpoint v1.4.5 sehingga jumlah function melewati batas 12.
+Namun, source versi sebelumnya memiliki folder endpoint lama dan `app/api/` (route lama). Upload ZIP sebagai file baru ke GitHub tidak otomatis menghapus file lama. Jika file lama tetap ada, Vercel menghitungnya bersama endpoint v1.4.5 sehingga jumlah function melewati batas 12.
 
 ## Hapus file/folder lama di repository GitHub
 
 Hapus:
-- `api/nexabot/` — seluruh folder
 - `app/api/` — seluruh folder
 - `api/image/` — seluruh folder lama jika masih ada
 
@@ -39,7 +38,7 @@ git push origin main
 
 ## Jika memakai GitHub melalui browser
 
-Buka repository `mujahiid007-mujaprime/MUJABOT`, branch `main`, lalu hapus file-file di folder `api/nexabot`, `app/api`, dan `api/image` (folder lama). Commit perubahan ke `main`.
+Buka repository `mujahiid007-mujaprime/MUJABOT`, branch `main`, lalu hapus file-file di folder route lama yang tidak dipakai, `app/api`, dan `api/image` (folder lama). Commit perubahan ke `main`.
 
 ## Verifikasi sebelum deployment
 
@@ -47,7 +46,7 @@ Folder `api/` harus berisi tepat 10 file JavaScript:
 - `api/image.js`
 - 9 file di `api/engine/`
 
-Folder `api/nexabot/`, `api/image/`, dan `app/api/` tidak boleh tersisa. Setelah commit masuk ke `main`, Vercel akan membuat deployment baru otomatis.
+Folder route lama yang tidak dipakai, `api/image/`, dan `app/api/` tidak boleh tersisa. Setelah commit masuk ke `main`, Vercel akan membuat deployment baru otomatis.
 
 ## Catatan
 

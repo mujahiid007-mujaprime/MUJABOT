@@ -8,16 +8,17 @@ Aplikasi SPA React + Vite dengan tema Dark Liquid Glass untuk deskripsi gambar, 
 - App Generate Gambar: fal.ai, Replicate, Hugging Face, NexRouter, Google Gemini, dan MUJABOT AI.
 - App Studio Pose: perencanaan pose terstruktur, variasi sudut kamera, regenerasi per kartu, lightbox, ekspor ZIP, dan fallback provider otomatis.
 - App Generate Video: text-to-video dan image-to-video, pemantauan Job ID, preview, unduhan MP4.
-- Alat Watermark Lokal: tandai area watermark dan samarkan dengan blur di browser. Audio disertakan jika browser mendukung. Ini bukan AI inpainting.
+- Alat Watermark Lokal: crop untuk membuang bagian frame di luar area yang dipertahankan, atau blur untuk menyamarkan area tertentu. Audio disertakan jika browser mendukung. Ini bukan AI inpainting.
 - App TTS: Gemini menghasilkan WAV dan ElevenLabs menghasilkan MP3.
 - Input gambar universal: file picker, drag & drop, dan paste clipboard.
 - Fallback gambar berurutan setelah penolakan provider yang jelas; timeout tidak memicu fallback agar tidak membuat request berbayar ganda.
 - Logo MUJABOT transparan tanpa kotak latar pada navbar, sidebar, dan mode embed.
+- Pilihan rasio gambar: Auto, 1:1, 4:5, 2:3, 9:16, 5:4, 3:2, dan 16:9; rasio diterapkan sesuai dukungan provider.
 - API Settings, status API, toast, localStorage, retry/backoff, dan mode embed `?embed=1`.
 
 ## Menjalankan di komputer
 
-1. Install Node.js versi 20 atau lebih baru.
+1. Install Node.js 24.x agar sama dengan runtime Vercel proyek.
 2. Ekstrak ZIP proyek ini.
 3. Buka folder proyek di Terminal / Command Prompt.
 4. Jalankan:

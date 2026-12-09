@@ -41,6 +41,19 @@ function providerError(status, payload) {
   return typeof detail === 'string' ? detail.slice(0, 450) : `NexRouter gagal memproses permintaan (HTTP ${status || 'tidak diketahui'}).`;
 }
 
+function nexrouterSize(aspect = '1:1') {
+  const map = {
+    '1:1': '1024x1024',
+    '4:5': '1024x1280',
+    '5:4': '1280x1024',
+    '3:2': '1152x768',
+    '2:3': '768x1152',
+    '16:9': '1344x768',
+    '9:16': '768x1344',
+  };
+  return map[aspect] || map['1:1'];
+}
+
 function imageDataUrlFromResponse(payload) {
   const item = payload?.data?.[0];
   if (!item) return null;
@@ -70,6 +83,7 @@ export default async function handler(req, res) {
     if (!safeModelId(model)) return sendJson(res, 400, { error: 'Masukkan ID model gambar NexRouter yang valid dari katalog akunmu.' });
 
     const image = parseImageDataUrl(body.imageDataUrl);
+    const aspect = typeof body.aspect === 'string' ? body.aspect : '1:1';
     const endpoint = image
       ? 'https://api.nexrouter.ai/v1/images/edits'
       : 'https://api.nexrouter.ai/v1/images/generations';
@@ -82,6 +96,7 @@ export default async function handler(req, res) {
       requestBody.append('model', model);
       requestBody.append('prompt', prompt);
       requestBody.append('response_format', 'b64_json');
+      if (!['auto', 'match_input', ''].includes(aspect)) requestBody.append('size', nexrouterSize(aspect));
       const bytes = Buffer.from(image.base64, 'base64');
       const extension = image.mimeType === 'image/jpeg' ? 'jpg' : image.mimeType === 'image/webp' ? 'webp' : 'png';
       requestBody.append('image', new Blob([bytes], { type: image.mimeType }), `mujabot-reference.${extension}`);
@@ -90,7 +105,7 @@ export default async function handler(req, res) {
         model,
         prompt,
         n: 1,
-        size: '1024x1024',
+        size: nexrouterSize(aspect === 'auto' || aspect === 'match_input' ? '1:1' : aspect),
         response_format: 'b64_json',
       });
       contentType = 'application/json';
