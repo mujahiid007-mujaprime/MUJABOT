@@ -1,4 +1,4 @@
-# Audit PERSIAPAN MUJABOT — v1.5.0
+# Audit PERSIAPAN MUJABOT — v1.5.1
 
 ## Hasil pencocokan dokumentasi API dengan kode
 
@@ -17,7 +17,7 @@
 
 Dokumentasi API menyatakan Nano Banana Pro 2.1 bekerja secara sinkron dan dapat memerlukan sekitar 30–60 detik. Kode v1.4.9 memasang `AbortSignal.timeout(52_000)`, sehingga permintaan dihentikan sebelum rentang waktu maksimum yang dijanjikan API. Selain itu, kode lama mencoba mengulang respons 503 di dalam satu Vercel Function. Pada konfigurasi lama, fungsi gambar juga dibatasi 60 detik.
 
-## Perubahan v1.5.0
+## Perubahan v1.5.1
 
 1. Timeout upstream dinaikkan dari 52 menjadi 90 detik; batas fungsi Vercel endpoint gambar dinaikkan dari 60 menjadi 120 detik.
 2. Retry berulang dihapus dari satu Vercel Function. Respons 503 dikembalikan langsung karena dokumentasi API menyatakan 503 tidak memotong kredit; aplikasi dapat beralih ke provider alternatif.
@@ -43,3 +43,11 @@ Endpoint gambar yang terlihat pada dokumentasi adalah sinkron dan tidak mengemba
 ## Catatan kredit
 
 Dokumentasi API menyebut HTTP 502 dari engine sebagai kegagalan generasi yang kreditnya dikembalikan, dan HTTP 503 sebagai layanan sementara tidak tersedia tanpa pemotongan kredit. Timeout lokal MUJABOT (HTTP 504) berbeda: koneksi dihentikan oleh fungsi MUJABOT sebelum memperoleh respons final dari engine, sehingga status kredit tidak dapat dipastikan dari respons tersebut. Periksa halaman riwayat/kredit layanan sebelum mengulang.
+
+
+## Temuan lanjutan dari deployment v1.5.0 (9 Desember 2026)
+
+- Log Vercel Production: route `/api/engine/image` menghasilkan `TimeoutError` setelah `90009 ms` pada deployment `dpl_5mJxQfWmd9Yuu9tmAzhZ7UcqEsXt`. Ini adalah batas `AbortSignal.timeout(90_000)` di kode MUJABOT, bukan bukti build gagal atau batas 120 detik Vercel terlampaui.
+- Pemeriksaan endpoint status live: `configured=true`, `reachable=true`, `credit=3.8`, `imageCreditCost=0.5`, `imageModelAvailable=true`. Key dan saldo endpoint diterima; endpoint model melaporkan tersedia. Pemeriksaan GET bukan generasi langsung.
+- Karena request POST sinkron tidak mengembalikan respons final dalam 90 detik, v1.5.1 memberi waktu upstream 270 detik di dalam batas fungsi 300 detik.
+- Jika v1.5.1 tetap timeout, perlu eskalasi ke penyedia API atau beralih ke provider gambar asinkron. Kode MUJABOT tidak dapat memperbaiki proses upstream yang macet.

@@ -3,7 +3,11 @@ import { isSameOrigin, parseImageDataUrl, readJson, sendJson } from '../../serve
 
 const engineConfig = getEngineConfig();
 
-export const config = { maxDuration: 120 };
+export const config = { maxDuration: 300 };
+
+// The upstream Nano Banana endpoint is synchronous. Leave a 30-second margin
+// inside the 300-second Vercel Fluid Compute limit.
+const UPSTREAM_TIMEOUT_MS = 270_000;
 
 
 const RATE_WINDOW_MS = 60_000;
@@ -53,6 +57,14 @@ export default async function handler(req, res) {
     if (!allowedAspects.has(aspect)) return sendJson(res, 400, { error: 'Rasio gambar tidak valid.' });
 
     const image = parseImageDataUrl(body.imageDataUrl);
+    const referenceBytes = image?.base64 ? Math.floor(image.base64.length * 3 / 4) : 0;
+    console.info('[MUJABOT AI image] request started', {
+      hasReference: Boolean(image),
+      referenceBytes,
+      aspect,
+      promptLength: prompt.length,
+      timeoutMs: UPSTREAM_TIMEOUT_MS,
+    });
     const requestBody = {
       prompt,
       aspect,
@@ -60,7 +72,7 @@ export default async function handler(req, res) {
     };
 
     // Nano Banana Pro 2.1 is synchronous and the official preparation guide
-    // estimates ~30–60 seconds. This project allows a 120-second
+    // estimates ~30–60 seconds. This project allows a 300-second
     // Vercel Function, so keep one upstream attempt and leave a generous response
     // margin. Retrying inside this function can exceed Vercel's hard limit and
     // may create duplicate billable generations. A 503 is returned immediately;
@@ -69,7 +81,7 @@ export default async function handler(req, res) {
       method: 'POST',
       headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
       body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || payload?.ok === false) {
@@ -112,10 +124,11 @@ export default async function handler(req, res) {
       kind: timedOut ? 'timeout' : 'upstream_error',
       errorName: error?.name || 'Error',
       elapsedMs: Date.now() - startedAt,
+      timeoutMs: UPSTREAM_TIMEOUT_MS,
     });
     return sendJson(res, timedOut ? 504 : 502, {
       error: timedOut
-        ? 'Nano Banana Pro 2.1 berjalan sinkron dan dapat memerlukan 30–60 detik. Permintaan dihentikan setelah 90 detik; fungsi Vercel diberi batas 120 detik untuk menyelesaikan respons. Periksa riwayat/kredit sebelum mencoba lagi. Untuk proses yang lebih panjang, pilih fal.ai atau Replicate yang menggunakan antrean asinkron.'
+        ? 'Nano Banana Pro 2.1 belum mengembalikan respons setelah 270 detik. MUJABOT menghentikan permintaan sebelum batas fungsi Vercel 300 detik. Ini menunjukkan proses upstream terlalu lama atau tidak merespons; status kredit belum dapat dipastikan. Periksa riwayat/kredit sebelum mencoba lagi. Untuk proses yang lebih stabil, pilih fal.ai atau Replicate dengan antrean asinkron.'
         : 'Gagal menghubungi layanan gambar.',
       retryable: false,
       checkCreditsBeforeRetry: timedOut,
