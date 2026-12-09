@@ -1,36 +1,26 @@
 {
   "project": "MUJABOT",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "features": [
-    "image description",
-    "image-to-image generation",
-    "upload",
-    "drag-and-drop",
-    "clipboard paste",
-    "copy",
-    "preview",
-    "download",
-    "multi-angle pose studio",
+    "single-provider asynchronous image generation through Replicate",
+    "FLUX Schnell text-to-image",
+    "FLUX Kontext Dev image-to-image",
+    "one prediction per user request with no automatic provider fallback",
+    "prediction status polling without duplicate generation requests",
+    "compressed image references",
+    "image aspect ratio selection",
+    "multi-angle image generation with prompt descriptions",
+    "image-to-description",
+    "AI content tools for captions, articles, product descriptions, video scripts, ideas, and prompts",
     "MUJABOT Engine asynchronous video generation",
-    "reference-image compression before video requests",
-    "automatic image-provider fallback after clear provider rejection",
-    "transparent MUJABOT logo lockup",
-    "FLUX.3 Klein queue polling path correction",
-    "Hugging Face image-to-image Blob input correction",
-    "image generation aspect ratio support",
-    "video watermark crop mode"
+    "Gemini and ElevenLabs text-to-speech",
+    "local video watermark crop tool",
+    "transparent MUJABOT logo lockup"
   ],
-  "image_model_default": "@cf/runwayml/stable-diffusion-v1-5-img2img",
-  "vision_model_default": "gemini-3.8-flash",
-  "vision_model_fallback": "gemini-3.5-flash-lite",
-  "description_validation": "image-type-aware; phrase is advisory, not a hard rejection rule",
-  "reliability_features": [
-    "exponential backoff retry for vision requests",
-    "automatic vision model fallback",
-    "stateless Gemini Interactions API for image description",
-    "Cloudflare Workers AI image-to-image generation",
-    "per-instance best-effort generation rate limit"
-  ],
-  "image_provider": "Multi-provider image generation with server-side secrets",
-  "image_generation": "text-to-image and image-to-image with automatic fallback"
+  "image_provider": "Replicate",
+  "image_models": {
+    "text_to_image": "black-forest-labs/flux-schnell",
+    "image_to_image": "black-forest-labs/flux-kontext-dev"
+  },
+  "image_generation": "asynchronous single prediction; no automatic provider fallback or generation retry"
 }

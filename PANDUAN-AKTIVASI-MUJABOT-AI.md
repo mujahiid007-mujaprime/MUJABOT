@@ -1,48 +1,28 @@
-# Panduan Aktivasi MUJABOT AI
+# Panduan Aktivasi MUJABOT Video Engine
 
-Dokumen ini menjelaskan konfigurasi backend gambar dan video MUJABOT tanpa menampilkan identitas penyedia layanan eksternal pada antarmuka publik.
+Pada MUJABOT v1.6.0, engine MUJABOT tidak lagi digunakan untuk Generate Gambar. Generator gambar memakai Replicate. Dua variable berikut hanya dipakai untuk menu Generate Video.
 
-## 1. Environment Variables Vercel
+## Environment Variables Vercel
 
-Tambahkan dua secret pada Project Settings → Environment Variables:
-
-- `MUJABOT_ENGINE_BASE_URL`: alamat dasar layanan engine, wajib menggunakan HTTPS.
+Tambahkan:
+- `MUJABOT_ENGINE_BASE_URL`: alamat dasar layanan engine dengan HTTPS.
 - `MUJABOT_ENGINE_KEY`: API key server-side untuk mengakses layanan engine.
 
 Pilih environment Production, Preview, dan Development sesuai kebutuhan. Jangan menaruh secret di frontend, `localStorage`, GitHub, atau screenshot publik. Setelah mengubah environment variable, lakukan redeploy.
 
-## 2. Generate gambar
+## Generate Video
 
-MUJABOT menggunakan endpoint backend engine untuk menghasilkan gambar dan mengedit foto referensi.
-
-- Method: `POST /api/v1/image`
-- Header: `x-api-key` dan `Content-Type: application/json`.
-- Body: `prompt`, `aspect`, dan `images` opsional.
-- Rasio yang didukung: `auto`, `1:1`, `16:9`, `9:16`, `4:5`, `5:4`, `3:2`, dan `2:3`.
-- Proses gambar bersifat sinkron; backend MUJABOT membatasi waktu tunggu dan tidak mengirim secret ke browser.
-
-## 3. Generate video
-
-Menu App Generate Video mengirim permintaan melalui endpoint backend engine.
-
+Menu Generate Video mengirim permintaan melalui endpoint backend engine:
 - Submit: `POST /api/v1/api`
 - Status job: `GET /api/v1/jobs/:id`
 - Download: `GET /api/v1/jobs/:id/download`
 
 MUJABOT memantau `job_id` sampai status selesai atau gagal. File hasil harus segera diunduh dan disimpan karena layanan dapat menerapkan masa simpan terbatas.
 
-## 4. Status dan keamanan
+## Status dan keamanan
 
-Endpoint status internal MUJABOT memeriksa apakah secret tersedia dan apakah engine dapat dijangkau. Status konfigurasi tidak menjamin saldo, izin model, atau ketersediaan layanan.
-
+- `GET /api/engine/status` memeriksa autentikasi dan saldo untuk layanan video.
 - Secret hanya dibaca oleh backend Vercel.
 - Endpoint internal memeriksa same-origin dan menerapkan rate limit.
-- URL media hasil divalidasi sebelum diproxy.
-- Status job dan kredit tidak disimpan ke Supabase.
-- Tidak ada perubahan skema, tabel, policy, atau konfigurasi Supabase BLK Meulaboh.
-
-## 5. Batasan
-
-- Penghapusan watermark berbasis AI/inpainting memerlukan endpoint resmi yang secara eksplisit mendukung proses tersebut.
-- Fitur crop video dapat membuang area tepi yang memuat watermark; fitur ini tidak merekonstruksi latar yang terpotong.
-- Gunakan hasil video hanya sesuai hak penggunaan dan ketentuan layanan sumbernya.
+- Status konfigurasi tidak menjamin saldo, izin model, atau ketersediaan layanan.
+- Generator gambar MUJABOT menggunakan Replicate dan tidak memakai endpoint image engine ini.

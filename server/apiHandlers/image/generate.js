@@ -1,8 +1,8 @@
 import { isSameOrigin, parseImageDataUrl, readJson, safeErrorMessage, sendJson } from '../../imageShared.js';
 
-const rateBuckets = new Map();
 const RATE_WINDOW_MS = 60_000;
-const RATE_LIMIT = 30;
+const RATE_LIMIT = 12;
+const rateBuckets = new Map();
 
 function checkRateLimit(req) {
   const forwarded = String(req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
@@ -18,120 +18,124 @@ function checkRateLimit(req) {
   return true;
 }
 
-const ALLOWED_REPLICATE_MODELS = new Set([
-  'black-forest-labs/flux-schnell',
-  'black-forest-labs/flux-kontext-pro',
-]);
+const ALLOWED_ASPECTS = new Set(['auto', '1:1', '16:9', '9:16', '4:5', '5:4', '3:2', '2:3']);
 
-function validatePrompt(prompt) {
-  if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('Tuliskan prompt gambar terlebih dahulu.');
-  if (prompt.length > 12000) throw new Error('Prompt terlalu panjang (maksimal 12.000 karakter).');
-  return prompt.trim();
-}
-
-function falImageSize(aspect = '1:1') {
-  const map = {
-    '1:1': { width: 1024, height: 1024 },
-    '4:5': { width: 1024, height: 1280 },
-    '5:4': { width: 1280, height: 1024 },
-    '3:2': { width: 1152, height: 768 },
-    '2:3': { width: 768, height: 1152 },
-    '16:9': { width: 1344, height: 768 },
-    '9:16': { width: 768, height: 1344 },
-  };
-  return map[aspect] || map['1:1'];
-}
-
-async function submitFal({ prompt, image, aspect = '1:1' }) {
-  const key = process.env.FAL_KEY;
-  if (!key) throw new Error('FAL_KEY belum dipasang di Vercel. Buka Project Settings → Environment Variables.');
-  const endpoint = image
-    ? 'blackforestlabs/flux-3/klein/edit-image'
-    : 'blackforestlabs/flux-3/klein/text-to-image';
-  const input = {
-    prompt,
-    output_format: 'jpeg',
-    num_images: 1,
-  };
-  if (image) {
-    input.image_urls = [image.dataUrl];
-    // Preserve the reference ratio for Auto/Match input; an explicit ratio
-    // requests a deliberate output canvas size from FLUX.3 Klein Edit.
-    if (!['auto', 'match_input', ''].includes(aspect)) input.image_size = falImageSize(aspect);
-  } else {
-    input.image_size = falImageSize(aspect);
-  }
-
-  const response = await fetch(`https://queue.fal.run/${endpoint}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Key ${key}`,
-      'Content-Type': 'application/json',
-      'X-Fal-Store-IO': '0',
-    },
-    body: JSON.stringify(input),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const upstreamMessage = String(safeErrorMessage(payload, `fal.ai menolak permintaan (HTTP ${response.status}).`));
-    const exhausted = response.status === 402 || /exhausted balance|user is locked|top up.{0,40}balance|insufficient.{0,20}balance|billing|payment required/i.test(upstreamMessage);
-    const error = new Error(exhausted
-      ? 'Saldo fal.ai habis atau akun terkunci karena saldo tidak mencukupi. Isi saldo fal.ai terlebih dahulu, atau gunakan mesin alternatif.'
-      : upstreamMessage);
-    error.status = exhausted ? 402 : response.status;
-    throw error;
-  }
-  if (!payload.request_id) throw new Error('fal.ai tidak mengembalikan ID antrean.');
-  return { jobId: payload.request_id, provider: 'fal', model: 'blackforestlabs/flux-3/klein', status: 'queued' };
-}
-
-async function submitReplicate({ prompt, image, model, aspect = '1:1' }) {
-  const key = process.env.REPLICATE_API_TOKEN;
-  if (!key) throw new Error('REPLICATE_API_TOKEN belum dipasang di Vercel. Buka Project Settings → Environment Variables.');
-  if (!ALLOWED_REPLICATE_MODELS.has(model)) throw new Error('Model Replicate belum didukung oleh konfigurasi MUJABOT.');
-  if (model === 'black-forest-labs/flux-kontext-pro' && !image) {
-    throw new Error('FLUX Kontext Pro membutuhkan gambar referensi. Unggah gambar atau pilih FLUX Schnell.');
-  }
-  if (model === 'black-forest-labs/flux-schnell' && image) {
-    throw new Error('FLUX Schnell adalah text-to-image. Untuk mengedit foto referensi, pilih FLUX Kontext Pro.');
-  }
-  const normalizedAspect = aspect === 'auto' ? '1:1' : aspect;
-  const input = model.endsWith('flux-kontext-pro')
-    ? { prompt, input_image: image.dataUrl, aspect_ratio: aspect === 'match_input' || aspect === 'auto' ? 'match_input_image' : normalizedAspect, output_format: 'jpg', safety_tolerance: 2, prompt_upsampling: true }
-    : { prompt, aspect_ratio: normalizedAspect === 'match_input' ? '1:1' : normalizedAspect, output_format: 'jpg', output_quality: 85, num_outputs: 1, num_inference_steps: 4 };
-
-  const response = await fetch(`https://api.replicate.com/v1/models/${model}/predictions`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${key}`,
-      'Content-Type': 'application/json',
-      Prefer: 'wait=1',
-    },
-    body: JSON.stringify({ input }),
-  });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(safeErrorMessage(payload, `Replicate menolak permintaan (HTTP ${response.status}).`));
-  if (!payload.id) throw new Error('Replicate tidak mengembalikan ID prediksi.');
-  return { jobId: payload.id, provider: 'replicate', model, status: payload.status || 'starting' };
+function providerMessage(status, payload) {
+  const detail = String(safeErrorMessage(payload, '') || '');
+  if (status === 401) return 'Token Replicate ditolak. Periksa REPLICATE_API_TOKEN di Vercel.';
+  if (status === 402) return 'Saldo atau billing Replicate tidak mencukupi. Periksa akun Replicate sebelum mencoba lagi.';
+  if (status === 403) return 'Token Replicate tidak memiliki izin untuk menjalankan model gambar.';
+  if (status === 404) return 'Model gambar Replicate tidak ditemukan atau tidak tersedia.';
+  if (status === 422) return detail || 'Format permintaan tidak sesuai dengan model gambar.';
+  if (status === 429) return 'Batas permintaan Replicate tercapai. Tunggu sebentar sebelum membuat gambar lagi.';
+  return detail || `Replicate menolak permintaan (HTTP ${status}).`;
 }
 
 export default async function handler(req, res) {
+  const startedAt = Date.now();
   if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method tidak didukung.' });
   if (!isSameOrigin(req)) return sendJson(res, 403, { error: 'Permintaan lintas situs ditolak.' });
-  if (!checkRateLimit(req)) return sendJson(res, 429, { error: 'Batas sementara tercapai: maksimal 30 permintaan generate per menit dari satu alamat. Tunggu sebentar lalu coba lagi.' });
+  if (!checkRateLimit(req)) return sendJson(res, 429, { error: 'Batas sementara tercapai: maksimal 12 permintaan gambar per menit.' });
+
+  const token = process.env.REPLICATE_API_TOKEN;
+  if (!token) return sendJson(res, 503, { error: 'REPLICATE_API_TOKEN belum dipasang pada Environment Variables Vercel.' });
+
   try {
     const body = await readJson(req);
-    const provider = body.provider;
-    const prompt = validatePrompt(body.prompt);
+    const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+    const aspect = typeof body.aspect === 'string' ? body.aspect : 'auto';
     const image = parseImageDataUrl(body.imageDataUrl);
-    const aspect = typeof body.aspect === 'string' ? body.aspect : '1:1';
-    if (provider === 'fal') return sendJson(res, 200, await submitFal({ prompt, image, aspect }));
-    if (provider === 'replicate') return sendJson(res, 200, await submitReplicate({ prompt, image, model: body.model, aspect }));
-    return sendJson(res, 400, { error: 'Provider tidak valid. Pilih fal.ai atau Replicate.' });
+
+    if (!prompt) return sendJson(res, 400, { error: 'Tuliskan prompt gambar terlebih dahulu.' });
+    if (prompt.length > 8_000) return sendJson(res, 400, { error: 'Prompt gambar maksimal 8.000 karakter.' });
+    if (!ALLOWED_ASPECTS.has(aspect)) return sendJson(res, 400, { error: 'Rasio gambar tidak valid.' });
+
+    // Use one suitable model for each task. No provider cascade, no retry loop.
+    const model = image
+      ? 'black-forest-labs/flux-kontext-dev'
+      : 'black-forest-labs/flux-schnell';
+
+    const aspectRatio = image
+      ? (['auto', ''].includes(aspect) ? 'match_input_image' : aspect)
+      : (['auto', ''].includes(aspect) ? '1:1' : aspect);
+
+    const input = image
+      ? {
+          prompt,
+          input_image: image.dataUrl,
+          aspect_ratio: aspectRatio,
+          output_format: 'webp',
+          output_quality: 85,
+          go_fast: true,
+          num_inference_steps: 20,
+          guidance: 2.5,
+        }
+      : {
+          prompt,
+          aspect_ratio: aspectRatio,
+          megapixels: '1',
+          num_outputs: 1,
+          output_format: 'webp',
+          output_quality: 85,
+          go_fast: true,
+          num_inference_steps: 4,
+        };
+
+    console.info('[MUJABOT image] prediction submitted', {
+      model,
+      hasReference: Boolean(image),
+      aspect: aspectRatio,
+      promptLength: prompt.length,
+    });
+
+    const response = await fetch(`https://api.replicate.com/v1/models/${model}/predictions`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'Cancel-After': '120s',
+      },
+      body: JSON.stringify({ input }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const payload = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      console.warn('[MUJABOT image] Replicate rejected prediction', {
+        status: response.status,
+        model,
+        elapsedMs: Date.now() - startedAt,
+      });
+      return sendJson(res, response.status, {
+        error: providerMessage(response.status, payload),
+        upstreamStatus: response.status,
+        retryable: false,
+      });
+    }
+
+    if (!payload.id) {
+      return sendJson(res, 502, { error: 'Replicate tidak mengembalikan ID pekerjaan gambar.' });
+    }
+
+    return sendJson(res, 202, {
+      ok: true,
+      jobId: payload.id,
+      model,
+      status: payload.status || 'starting',
+      message: 'Pekerjaan gambar diterima. MUJABOT sedang memeriksa hasil dari pekerjaan yang sama.',
+    });
   } catch (error) {
-    const status = Number.isInteger(error?.status)
-      ? error.status
-      : error.message?.includes('terlalu besar') ? 413 : 400;
-    return sendJson(res, status, { error: error.message || 'Gagal mengirim permintaan gambar.' });
+    const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    console.error('[MUJABOT image] submit failed', {
+      kind: timedOut ? 'timeout' : 'request_error',
+      errorName: error?.name || 'Error',
+      elapsedMs: Date.now() - startedAt,
+    });
+    return sendJson(res, timedOut ? 504 : 502, {
+      error: timedOut
+        ? 'Koneksi ke Replicate melewati batas 15 detik saat mengirim pekerjaan. Belum ada percobaan kedua yang dikirim.'
+        : 'Gagal mengirim pekerjaan ke Replicate.',
+      retryable: false,
+    });
   }
 }

@@ -29,18 +29,18 @@ export function parseImageDataUrl(value) {
   return { mimeType: match[1].toLowerCase(), base64: match[2], dataUrl: value };
 }
 
-export async function outputUrlToDataUrl(url) {
+export async function outputUrlToDataUrl(url, headers = {}) {
   const parsed = new URL(url);
-  const allowed = ['fal.media', 'fal.ai', 'replicate.delivery', 'replicate.com'];
+  const allowed = ['replicate.delivery', 'replicate.com'];
   if (!allowed.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`))) {
     throw new Error('Provider mengembalikan alamat gambar yang tidak dikenal.');
   }
-  const response = await fetch(parsed.toString());
+  const response = await fetch(parsed.toString(), { headers, signal: AbortSignal.timeout(20_000) });
   if (!response.ok) throw new Error('Gambar hasil AI tidak dapat diunduh dari penyedia.');
   const mimeType = response.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
   if (!mimeType.startsWith('image/')) throw new Error('Hasil dari penyedia bukan file gambar.');
   const buffer = Buffer.from(await response.arrayBuffer());
-  if (buffer.length > 3 * 1024 * 1024) throw new Error('File hasil terlalu besar untuk dikirim. Coba pilih resolusi lebih rendah.');
+  if (buffer.length > 8 * 1024 * 1024) throw new Error('File hasil terlalu besar untuk dikirim. Coba pilih resolusi lebih rendah.');
   return `data:${mimeType};base64,${buffer.toString('base64')}`;
 }
 

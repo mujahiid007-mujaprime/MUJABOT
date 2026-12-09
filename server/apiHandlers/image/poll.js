@@ -2,64 +2,62 @@ import { isSameOrigin, outputUrlToDataUrl, safeErrorMessage, sendJson } from '..
 
 const ALLOWED_REPLICATE_MODELS = new Set([
   'black-forest-labs/flux-schnell',
-  'black-forest-labs/flux-kontext-pro',
+  'black-forest-labs/flux-kontext-dev',
 ]);
-
-async function pollFal(jobId, model) {
-  const key = process.env.FAL_KEY;
-  if (!key) throw new Error('FAL_KEY belum dipasang di Vercel.');
-  // FLUX.3 Klein uses an endpoint path below the `flux-3/klein` app.
-  // Queue status/result URLs must include that app path (but not the
-  // trailing `text-to-image` or `edit-image` endpoint path).
-  const queueBase = model === 'blackforestlabs/flux-3/klein'
-    ? 'https://queue.fal.run/blackforestlabs/flux-3/klein/requests'
-    : null;
-  if (!queueBase) throw new Error('Model fal.ai tidak dikenali untuk pemeriksaan antrean.');
-  const requestUrl = `${queueBase}/${encodeURIComponent(jobId)}`;
-  const statusResponse = await fetch(`${requestUrl}/status`, {
-    headers: { Authorization: `Key ${key}` },
-  });
-  const status = await statusResponse.json().catch(() => ({}));
-  if (!statusResponse.ok) throw new Error(safeErrorMessage(status, `Gagal memeriksa antrean fal.ai (HTTP ${statusResponse.status}).`));
-  if (status.status !== 'COMPLETED') return { status: status.status === 'IN_QUEUE' ? 'queued' : 'processing', queuePosition: status.queue_position };
-
-  const resultResponse = await fetch(requestUrl, {
-    headers: { Authorization: `Key ${key}` },
-  });
-  const result = await resultResponse.json().catch(() => ({}));
-  if (!resultResponse.ok) throw new Error(safeErrorMessage(result, 'Gagal mengambil hasil fal.ai.'));
-  if (result.error || result.images?.[0]?.url == null) throw new Error(result.error || 'fal.ai tidak menghasilkan gambar.');
-  return { status: 'succeeded', imageDataUrl: await outputUrlToDataUrl(result.images[0].url) };
-}
-
-async function pollReplicate(jobId) {
-  const key = process.env.REPLICATE_API_TOKEN;
-  if (!key) throw new Error('REPLICATE_API_TOKEN belum dipasang di Vercel.');
-  const response = await fetch(`https://api.replicate.com/v1/predictions/${encodeURIComponent(jobId)}`, {
-    headers: { Authorization: `Bearer ${key}` },
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(safeErrorMessage(result, `Gagal memeriksa prediksi Replicate (HTTP ${response.status}).`));
-  if (result.status === 'failed' || result.status === 'canceled') throw new Error(result.error || `Prediksi Replicate ${result.status}.`);
-  if (result.status !== 'succeeded') return { status: result.status === 'starting' ? 'queued' : 'processing' };
-  const output = Array.isArray(result.output) ? result.output[0] : result.output;
-  if (!output || typeof output !== 'string') throw new Error('Replicate tidak mengembalikan URL gambar.');
-  return { status: 'succeeded', imageDataUrl: await outputUrlToDataUrl(output) };
-}
 
 export default async function handler(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method tidak didukung.' });
   if (!isSameOrigin(req)) return sendJson(res, 403, { error: 'Permintaan lintas situs ditolak.' });
-  const { provider, jobId, model } = req.query || {};
-  if (typeof jobId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(jobId)) return sendJson(res, 400, { error: 'ID pekerjaan tidak valid.' });
+
+  const { jobId, model } = req.query || {};
+  if (typeof jobId !== 'string' || !/^[a-zA-Z0-9_-]{8,100}$/.test(jobId)) {
+    return sendJson(res, 400, { error: 'ID pekerjaan tidak valid.' });
+  }
+  if (!ALLOWED_REPLICATE_MODELS.has(model)) return sendJson(res, 400, { error: 'Model pekerjaan tidak dikenali.' });
+
+  const token = process.env.REPLICATE_API_TOKEN;
+  if (!token) return sendJson(res, 503, { error: 'REPLICATE_API_TOKEN belum dipasang pada Environment Variables Vercel.' });
+
   try {
-    if (provider === 'fal') return sendJson(res, 200, await pollFal(jobId, model));
-    if (provider === 'replicate') {
-      if (!ALLOWED_REPLICATE_MODELS.has(model)) return sendJson(res, 400, { error: 'Model Replicate tidak valid.' });
-      return sendJson(res, 200, await pollReplicate(jobId));
+    const response = await fetch(`https://api.replicate.com/v1/predictions/${encodeURIComponent(jobId)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(12_000),
+    });
+    const result = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      return sendJson(res, response.status, {
+        error: safeErrorMessage(result, `Gagal memeriksa pekerjaan gambar (HTTP ${response.status}).`),
+      });
     }
-    return sendJson(res, 400, { error: 'Provider tidak valid.' });
+
+    if (result.status === 'failed' || result.status === 'canceled') {
+      return sendJson(res, 200, {
+        status: 'failed',
+        statusCode: 502,
+        error: safeErrorMessage({ error: result.error }, `Pekerjaan gambar ${result.status}.`),
+      });
+    }
+
+    if (result.status !== 'succeeded') {
+      return sendJson(res, 200, {
+        status: result.status === 'starting' ? 'queued' : 'processing',
+        logs: undefined,
+      });
+    }
+
+    const output = Array.isArray(result.output) ? result.output[0] : result.output;
+    if (typeof output !== 'string' || !/^https:\/\//i.test(output)) {
+      return sendJson(res, 502, { error: 'Replicate menyelesaikan pekerjaan tetapi tidak mengembalikan URL gambar yang valid.' });
+    }
+
+    const imageDataUrl = await outputUrlToDataUrl(output, { Authorization: `Bearer ${token}` });
+    return sendJson(res, 200, { status: 'succeeded', imageDataUrl });
   } catch (error) {
-    return sendJson(res, 502, { error: error.message || 'Gagal mengambil status gambar.' });
+    const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
+    return sendJson(res, 502, {
+      error: timedOut ? 'Pemeriksaan status atau pengambilan hasil gambar melewati batas waktu.' : 'Gagal mengambil status pekerjaan gambar.',
+    });
   }
 }

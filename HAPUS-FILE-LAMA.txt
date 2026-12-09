@@ -1,30 +1,30 @@
-WAJIB HAPUS DARI REPOSITORY GITHUB (branch main) SEBELUM DEPLOY ULANG:
+CATATAN STRUKTUR API MUJABOT v1.6.0
 
-1) Route Next.js lama yang tidak dipakai oleh proyek Vite:
-   app/api/
-   Hapus seluruh folder beserta semua file di dalamnya.
+Proyek ini memakai Vite + React. Folder app/ hanya berisi sisa layout lama dan tidak digunakan sebagai entrypoint Vercel.
 
-2) Handler gambar lama (jika masih ada):
-   api/image/
-   Hapus seluruh folder beserta semua file di dalamnya.
-
-PENTING — JANGAN HAPUS:
-- api/image.js             (file baru, wajib dipertahankan)
-- api/engine/              (semua endpoint MUJABOT Engine wajib dipertahankan)
-- server/                  (helper backend, bukan Serverless Function terpisah)
-
-Struktur API yang benar pada versi ini:
+Endpoint gambar yang dipakai sekarang:
 - api/image.js
+- server/apiHandlers/image/generate.js
+- server/apiHandlers/image/poll.js
+- server/apiHandlers/image/providers.js
+- server/imageShared.js
+
+Endpoint gambar lama yang sudah dihapus:
 - api/engine/image.js
 - api/engine/image-async.js
 - api/engine/image-async-download.js
 - api/engine/image-download.js
 - api/engine/job-status.js
+- server/apiHandlers/image/huggingface.js
+- server/apiHandlers/image/nexrouter.js
+
+JANGAN mengembalikan endpoint gambar lama atau fallback multi-provider tanpa audit dan pengujian terpisah.
+
+Endpoint MUJABOT Video Engine tetap dipertahankan:
 - api/engine/status.js
 - api/engine/video.js
 - api/engine/video-status.js
 - api/engine/video-download.js
 
-Total target: 10 Serverless Functions (batas Vercel Hobby: 12).
-
-Catatan: Mengunggah ZIP baru melalui GitHub "Add files via upload" TIDAK menghapus file lama yang tidak ada di ZIP. Karena itu, route lama yang tidak dipakai harus dihapus dari repository dan penghapusannya di-commit ke branch main.
+Catatan GitHub:
+Jika mengunggah ZIP ke repository melalui "Add files via upload", penghapusan file dari ZIP tidak otomatis menghapus file lama yang masih ada di repository. Pastikan file-file endpoint gambar lama di atas ikut dihapus dari branch main jika sebelumnya masih ada.

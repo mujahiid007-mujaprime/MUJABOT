@@ -5,14 +5,6 @@
       "destination": "/api/image?handler=generate"
     },
     {
-      "source": "/api/image/huggingface",
-      "destination": "/api/image?handler=huggingface"
-    },
-    {
-      "source": "/api/image/nexrouter",
-      "destination": "/api/image?handler=nexrouter"
-    },
-    {
       "source": "/api/image/poll",
       "destination": "/api/image?handler=poll"
     },
@@ -49,21 +41,6 @@
     }
   ],
   "functions": {
-    "api/engine/image.js": {
-      "maxDuration": 300
-    },
-    "api/engine/image-async.js": {
-      "maxDuration": 30
-    },
-    "api/engine/image-async-download.js": {
-      "maxDuration": 60
-    },
-    "api/engine/image-download.js": {
-      "maxDuration": 60
-    },
-    "api/engine/job-status.js": {
-      "maxDuration": 30
-    },
     "api/engine/status.js": {
       "maxDuration": 15
     },

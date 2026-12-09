@@ -215,6 +215,22 @@ export async function generateAutoScript(apiKey, topic) {
   return text;
 }
 
+
+export async function generateText(apiKey, instruction, { temperature = 0.75, maxOutputTokens = 1800 } = {}) {
+  const prompt = String(instruction || '').trim();
+  if (!prompt) throw new Error('Tuliskan topik atau instruksi terlebih dahulu.');
+  const result = await generateContent({
+    apiKey,
+    model: 'gemini-3.1-flash-lite',
+    parts: [{ text: prompt }],
+    generationConfig: { temperature, maxOutputTokens },
+    maxAttempts: 1,
+  });
+  const text = extractText(result);
+  if (!text) throw new Error('Gemini tidak mengembalikan teks. Periksa akses model dan kuota API.');
+  return text;
+}
+
 export async function testGeminiKey(apiKey) {
   if (!apiKey.trim()) throw new Error('API Key belum diisi.');
   const response = await fetchWithRetry(`${API_ROOT}/models`, { method: 'GET', headers: { 'x-goog-api-key': apiKey.trim() } }, 2);
