@@ -1,6 +1,6 @@
 {
   "project": "MUJABOT",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "features": [
     "NexaBot Nano Banana Pro 2.1 synchronous text-to-image and image-to-image",
     "Replicate FLUX Schnell text-to-image and FLUX Kontext Dev image-to-image",

@@ -166,7 +166,7 @@ export async function generateImageWithNexaBot({ prompt, image, aspect = 'auto' 
       imageDataUrl,
       aspect: aspect === 'match_input' ? 'auto' : (aspect || 'auto'),
     }),
-    signal: AbortSignal.timeout(65_000),
+    signal: AbortSignal.timeout(280_000),
   });
   const payload = await readResponse(response);
   if (!payload.imageUrl) throw new Error('NexaBot tidak mengembalikan URL gambar.');

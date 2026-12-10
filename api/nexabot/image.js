@@ -6,7 +6,7 @@ import {
   sendJson,
 } from '../../server/imageShared.js';
 
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 300 };
 
 const NEXABOT_IMAGE_URL = 'https://nexabot.id/api/v1/image';
 const MODEL = 'nano_banana_pro_2_1';
@@ -94,6 +94,14 @@ export default async function handler(req, res) {
       ...(reference ? { images: [reference.dataUrl] } : {}),
     };
 
+    console.info('[MUJABOT NexaBot] image request started', {
+      model: MODEL,
+      hasReference: Boolean(reference),
+      referenceBytes: reference?.base64 ? Math.floor(reference.base64.length * 3 / 4) : 0,
+      aspect,
+      promptLength: prompt.length,
+    });
+
     let upstream;
     let payload = {};
     // NexaBot documents HTTP 503 as non-billable. Only this explicit response
@@ -106,7 +114,7 @@ export default async function handler(req, res) {
           'x-api-key': apiKey,
         },
         body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(58_000),
+        signal: AbortSignal.timeout(270_000),
       });
       payload = await upstream.json().catch(() => ({}));
 
@@ -154,10 +162,11 @@ export default async function handler(req, res) {
       kind: timedOut ? 'timeout' : 'request_error',
       errorName: error?.name || 'Error',
       elapsedMs: Date.now() - startedAt,
+      timeoutMs: timedOut ? 270_000 : null,
     });
     return sendJson(res, timedOut ? 504 : 502, {
       error: timedOut
-        ? 'NexaBot belum mengembalikan gambar dalam 58 detik. Permintaan tidak dikirim ulang otomatis agar tidak terjadi tagihan ganda. Periksa status/kredit NexaBot sebelum mencoba lagi.'
+        ? 'NexaBot belum mengembalikan gambar dalam 270 detik. Permintaan tidak dikirim ulang otomatis agar tidak terjadi tagihan ganda. Periksa status/kredit NexaBot sebelum mencoba lagi.'
         : (error?.message || 'Gagal menghubungi NexaBot.'),
       code: timedOut ? 'NEXABOT_TIMEOUT' : 'NEXABOT_REQUEST_FAILED',
       retryable: false,
