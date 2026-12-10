@@ -12,7 +12,7 @@ import {
   generateGeminiSpeech, generateText, planPoses, testElevenLabsKey, testGeminiKey,
 } from './lib/gemini.js';
 import { createObjectUrl, downloadBlob, pcmToWavBlob, revokeObjectUrl } from './lib/audio.js';
-import { compressReferenceImage as compressReferenceImageForVideo, generateImageWithReplicate } from './lib/imageProviders.js';
+import { compressReferenceImage as compressReferenceImageForVideo, generateImageWithProvider } from './lib/imageProviders.js';
 
 const STORAGE = {
   gemini: 'gemini_api_key',
@@ -38,6 +38,11 @@ const IMAGE_ASPECT_OPTIONS = [
   { value: '5:4', label: 'Landscape · 5:4' },
   { value: '3:2', label: 'Landscape · 3:2' },
   { value: '16:9', label: 'Landscape · 16:9' },
+];
+
+const IMAGE_PROVIDER_OPTIONS = [
+  { value: 'nexabot', label: 'NexaBot · Nano Banana Pro 2.1' },
+  { value: 'replicate', label: 'Replicate · FLUX' },
 ];
 
 const GEMINI_VOICES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Aoede', 'Leda', 'Orus', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus'];
@@ -114,8 +119,18 @@ async function imageOutputToBlob(output) {
     return response.blob();
   }
   if (/^https:\/\//i.test(output)) {
-    const response = await fetch(output, { mode: 'cors' });
-    if (!response.ok) throw new Error('Gambar hasil tidak dapat diunduh.');
+    let downloadUrl = output;
+    try {
+      const parsed = new URL(output);
+      if (parsed.hostname === 'nexabot.id' || parsed.hostname.endsWith('.nexabot.id')) {
+        downloadUrl = `/api/nexabot/image-download?url=${encodeURIComponent(output)}`;
+      }
+    } catch { /* keep the original URL and let fetch report the error */ }
+    const response = await fetch(downloadUrl, { mode: 'cors', cache: 'no-store' });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(detail.error || 'Gambar hasil tidak dapat diunduh.');
+    }
     return response.blob();
   }
   throw new Error('Format gambar hasil tidak dikenali.');
@@ -307,6 +322,15 @@ function ApiSettingsModal({ open, onClose, geminiKey, elevenKey, onSave, toast, 
           </div>
         </div>
 
+        <div className="mt-4 rounded-[22px] border border-lime-300/15 bg-lime-300/[.045] p-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div><p className="text-sm font-bold text-white/85">NexaBot · Nano Banana Pro 2.1</p><p className="mt-1 text-[11px] text-white/40">Image generation · Text-to-image dan image-to-image.</p></div>
+            <span className={`rounded-full border px-2.5 py-1 text-[9px] font-bold ${providerStatus.nexabot ? 'border-emerald-300/20 bg-emerald-300/10 text-emerald-200' : 'border-amber-300/20 bg-amber-300/10 text-amber-200'}`}>{providerStatus.nexabot ? 'KEY CONFIGURED' : 'NOT SET'}</span>
+          </div>
+          <p className="text-[11px] leading-5 text-white/45">API Key dibaca secara aman dari Environment Variables Vercel, bukan disimpan di browser. Pastikan <span className="font-bold text-lime-100">NEXA_API_KEY</span> tersedia pada Production. Biaya mengikuti saldo dan tarif akun NexaBot.</p>
+          <a href="https://vercel.com/mujahiid-2/mujabot/settings/environment-variables" target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-lime-200 hover:text-lime-100">Buka Environment Variables <ArrowRight size={13} /></a>
+        </div>
+
         <div className="mt-4 rounded-[22px] border border-emerald-300/15 bg-emerald-300/[.045] p-4">
           <div className="mb-3 flex items-center justify-between gap-3"><div><p className="text-sm font-bold text-white/85">Image Engine · Replicate</p><p className="mt-1 text-[11px] text-white/40">Satu mesin gambar server-side dengan antrean asinkron. Tidak ada percobaan berantai atau perpindahan provider otomatis.</p></div><span className="rounded-full border border-white/10 bg-black/20 px-2.5 py-1 text-[9px] font-bold text-white/45">SECURE ENV</span></div>
           <div className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5"><span className="text-xs text-white/70">Replicate API</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200'}`}>{providerStatus.replicate ? 'KEY CONFIGURED' : 'NOT SET'}</span></div>
@@ -322,36 +346,123 @@ function ApiSettingsModal({ open, onClose, geminiKey, elevenKey, onSave, toast, 
   );
 }
 
-function ModuleDescription({ image, setImage, prompt, setPrompt, apiKey, loading, setLoading, toast, sendToGenerate }) {
+function ModuleDescription({
+  image, setImage, prompt, setPrompt, apiKey, loading, setLoading,
+  toast, sendToGenerate, provider, setProvider, providerStatus = {},
+}) {
+  const [aspect, setAspect] = useState('auto');
+  const [generating, setGenerating] = useState(false);
+  const [generatedImage, setGeneratedImage] = useState('');
+  const [generationError, setGenerationError] = useState('');
+
   const run = async () => {
     if (!image) return toast('Masukkan gambar referensi terlebih dahulu.', 'error');
     if (!apiKey) return toast('Masukkan Gemini API Key melalui API Settings.', 'error');
     setLoading(true);
-    try { setPrompt(await generateDescription(apiKey, image)); toast('Deskripsi visual berhasil dibuat.'); }
-    catch (error) { toast(error.message || 'Gagal membuat deskripsi.', 'error'); }
-    finally { setLoading(false); }
+    setPrompt('');
+    setGeneratedImage('');
+    setGenerationError('');
+    try {
+      setPrompt(await generateDescription(apiKey, image));
+      toast('Deskripsi visual berhasil dibuat.');
+    } catch (error) {
+      toast(error.message || 'Gagal membuat deskripsi.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const generateFromDescription = async () => {
+    if (!image) return toast('Masukkan gambar referensi terlebih dahulu.', 'error');
+    if (!prompt.trim()) return toast('Ekstrak atau tulis deskripsi visual terlebih dahulu.', 'error');
+    setGenerating(true);
+    setGeneratedImage('');
+    setGenerationError('');
+    try {
+      const result = await generateImageWithProvider({ provider, prompt, image, aspect });
+      setGeneratedImage(result.imageUrl);
+      toast(`Gambar berhasil dibuat dengan ${provider === 'nexabot' ? 'Nano Banana Pro 2.1' : 'Replicate'} dalam ${(result.elapsedMs / 1000).toFixed(1)} detik.`);
+    } catch (error) {
+      setGenerationError(error.message || 'Gagal membuat gambar dari deskripsi.');
+      toast(error.message || 'Gagal membuat gambar dari deskripsi.', 'error');
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const copyPrompt = async () => {
     if (!prompt.trim()) return toast('Belum ada prompt untuk disalin.', 'error');
-    try { await navigator.clipboard.writeText(prompt); toast('Prompt berhasil disalin.'); }
-    catch { toast('Clipboard tidak dapat diakses oleh browser ini.', 'error'); }
+    try {
+      await navigator.clipboard.writeText(prompt);
+      toast('Prompt berhasil disalin.');
+    } catch {
+      toast('Clipboard tidak dapat diakses oleh browser ini.', 'error');
+    }
   };
 
   return (
     <div className="grid gap-5 xl:grid-cols-[.92fr_1.08fr]">
       <GlassCard className="p-4 sm:p-6">
         <SectionHeading eyebrow="01 / Image analysis" title="Masukkan gambar" description="Unggah satu gambar, tarik ke area ini, atau paste langsung dari clipboard." />
-        <UniversalImageInput image={image} onChange={setImage} title="Gambar yang akan dianalisis" />
-        <div className="mt-5 rounded-2xl border border-white/8 bg-white/[.025] p-3.5"><div className="flex items-center gap-2 text-xs font-bold text-emerald-100/80"><ShieldCheck size={15} className="text-emerald-300" /> Aturan analisis aktif</div><p className="mt-1.5 text-xs leading-5 text-white/40">Deskripsi fokus pada pakaian, pose, gestur, ekspresi, kamera, pencahayaan, dan latar. Identitas etnis, rambut, serta struktur wajah tidak dijelaskan.</p></div>
-        <button onClick={run} disabled={loading || !image} className="primary-button mt-5 w-full">{loading ? <LoaderCircle className="animate-spin" size={17} /> : <WandSparkles size={17} />} {loading ? 'Menganalisis gambar…' : 'Ekstrak Deskripsi Visual'}</button>
+        <UniversalImageInput image={image} onChange={(next) => { setImage(next); setGeneratedImage(''); }} title="Gambar yang akan dianalisis" />
+        <div className="mt-5 rounded-2xl border border-white/8 bg-white/[.025] p-3.5">
+          <div className="flex items-center gap-2 text-xs font-bold text-emerald-100/80"><ShieldCheck size={15} className="text-emerald-300" /> Aturan analisis aktif</div>
+          <p className="mt-1.5 text-xs leading-5 text-white/40">Deskripsi fokus pada pakaian, pose, gestur, ekspresi, kamera, pencahayaan, dan latar. Identitas etnis, rambut, serta struktur wajah tidak dijelaskan.</p>
+        </div>
+        <button onClick={run} disabled={loading || !image} className="primary-button mt-5 w-full">
+          {loading ? <LoaderCircle className="animate-spin" size={17} /> : <WandSparkles size={17} />}
+          {loading ? 'Menganalisis gambar…' : 'Ekstrak Deskripsi Visual'}
+        </button>
       </GlassCard>
 
-      <GlassCard className="flex min-h-[460px] flex-col p-4 sm:p-6">
-        <SectionHeading eyebrow="02 / Prompt output" title="Hasil deskripsi" description="Output siap disalin atau diteruskan ke generator gambar." />
-        <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Deskripsi visual dari Gemini akan muncul di sini…" className="glass-input min-h-[290px] flex-1 resize-y rounded-[20px] p-4 text-sm leading-7" />
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row"><button onClick={copyPrompt} disabled={!prompt.trim()} className="glass-button flex-1"><Copy size={16} /> Copy Prompt</button><button onClick={sendToGenerate} disabled={!image || !prompt.trim()} className="primary-button flex-1">Kirim ke Generate Gambar <ArrowRight size={16} /></button></div>
-      </GlassCard>
+      <div className="space-y-5">
+        <GlassCard className="flex min-h-[460px] flex-col p-4 sm:p-6">
+          <SectionHeading eyebrow="02 / Prompt output" title="Hasil deskripsi" description="Output siap disalin, diedit, atau langsung dipakai untuk membuat gambar baru." />
+          <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Deskripsi visual dari Gemini akan muncul di sini…" className="glass-input min-h-[250px] flex-1 resize-y rounded-[20px] p-4 text-sm leading-7" />
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1.5 block text-[10px] font-semibold text-white/45">Model gambar</span>
+              <select value={provider} onChange={(event) => setProvider(event.target.value)} className="glass-input w-full rounded-xl px-3 py-3 text-xs">
+                {IMAGE_PROVIDER_OPTIONS.map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[10px] font-semibold text-white/45">Rasio gambar</span>
+              <select value={aspect} onChange={(event) => setAspect(event.target.value)} className="glass-input w-full rounded-xl px-3 py-3 text-xs">
+                {IMAGE_ASPECT_OPTIONS.filter((option) => option.value !== 'match_input').map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="mt-3 rounded-2xl border border-white/8 bg-white/[.025] p-3 text-[10px] leading-5 text-white/45">
+            <span className="font-bold text-emerald-200">{provider === 'nexabot' ? 'NexaBot · Nano Banana Pro 2.1' : 'Replicate · FLUX'}</span>
+            <br />
+            {providerStatus[provider] ? 'Secret provider terdeteksi di server.' : `Provider ${provider === 'nexabot' ? 'NexaBot (NEXA_API_KEY)' : 'Replicate (REPLICATE_API_TOKEN)'} belum terdeteksi di server.`}
+            {provider === 'nexabot' ? ' Proses Nano Banana berjalan sinkron; tunggu sampai server mengembalikan hasil.' : ' Proses Replicate memakai job asinkron.'}
+          </div>
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <button onClick={copyPrompt} disabled={!prompt.trim()} className="glass-button flex-1"><Copy size={16} /> Copy Prompt</button>
+            <button onClick={sendToGenerate} disabled={!image || !prompt.trim()} className="glass-button flex-1">Buka di Generate Gambar <ArrowRight size={16} /></button>
+          </div>
+          <button onClick={generateFromDescription} disabled={generating || !image || !prompt.trim()} className="primary-button mt-3 w-full">
+            {generating ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}
+            {generating ? 'Membuat gambar dari deskripsi…' : `Generate dengan ${provider === 'nexabot' ? 'Nano Banana Pro 2.1' : 'Replicate'}`}
+          </button>
+          {generationError && <div className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-300/[.05] p-3 text-[10px] leading-5 text-amber-100/75">{generationError}</div>}
+        </GlassCard>
+
+        <GlassCard className="p-4 sm:p-6">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div><h3 className="font-display text-lg font-bold">Hasil gambar</h3><p className="mt-1 text-xs text-white/40">Hasil generasi dari prompt di atas.</p></div>
+            {generatedImage && <span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-[10px] font-bold text-emerald-200">READY</span>}
+          </div>
+          <div className="preview-frame flex min-h-[300px] items-center justify-center overflow-hidden rounded-[20px] p-3">
+            {generating ? <div className="flex flex-col items-center text-center"><LoaderCircle size={28} className="animate-spin text-emerald-200" /><p className="mt-3 text-sm font-bold text-white/70">Sedang membuat gambar…</p><p className="mt-1 text-xs text-white/35">{provider === 'nexabot' ? 'NexaBot · Nano Banana Pro 2.1' : 'Replicate · FLUX'}</p></div>
+              : generatedImage ? <img src={generatedImage} alt="Hasil generate dari deskripsi" className="max-h-[560px] max-w-full rounded-xl object-contain" />
+                : <p className="text-center text-xs text-white/35">Belum ada gambar yang dihasilkan.</p>}
+          </div>
+          <button onClick={() => generatedImage && downloadImageOutput(generatedImage, 'mujabot-description-generated.png').catch((error) => toast(error.message || 'Gagal mengunduh gambar.', 'error'))} disabled={!generatedImage} className="glass-button mt-3 w-full"><Download size={15} /> Download PNG</button>
+        </GlassCard>
+      </div>
     </div>
   );
 }
@@ -428,7 +539,7 @@ function ModuleAITools({ apiKey, toast }) {
   );
 }
 
-function ModuleGenerate({ image, setImage, prompt, setPrompt, toast, providerStatus = {} }) {
+function ModuleGenerate({ image, setImage, prompt, setPrompt, toast, providerStatus = {}, provider, setProvider }) {
   const [loading, setLoading] = useState(false);
   const [output, setOutput] = useState('');
   const [lastError, setLastError] = useState('');
@@ -447,9 +558,9 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, toast, providerSta
     setOutput('');
     setLastError('');
     try {
-      const result = await generateImageWithReplicate({ prompt, image, aspect });
+      const result = await generateImageWithProvider({ provider, prompt, image, aspect });
       setOutput(result.imageUrl);
-      toast(`Gambar berhasil dibuat dalam ${(result.elapsedMs / 1000).toFixed(1)} detik.`);
+      toast(`Gambar berhasil dibuat dengan ${provider === 'nexabot' ? 'Nano Banana Pro 2.1' : 'Replicate'} dalam ${(result.elapsedMs / 1000).toFixed(1)} detik.`);
     } catch (error) {
       const message = error.message || 'Gagal membuat gambar.';
       setLastError(message);
@@ -459,29 +570,54 @@ function ModuleGenerate({ image, setImage, prompt, setPrompt, toast, providerSta
     }
   };
 
+  const providerConfigured = Boolean(providerStatus[provider]);
+  const providerName = provider === 'nexabot' ? 'NexaBot · Nano Banana Pro 2.1' : 'Replicate · FLUX';
+
   return (
     <div className="grid gap-5 xl:grid-cols-[.88fr_1.12fr]">
       <div className="space-y-5">
         <GlassCard className="p-4 sm:p-6">
-          <SectionHeading eyebrow="01 / Reference" title="Gambar referensi" description="Opsional. Jika gambar diunggah, MUJABOT otomatis memakai model image-to-image." />
-          <UniversalImageInput image={image} onChange={setImage} title="Reference image" />
+          <SectionHeading eyebrow="01 / Reference" title="Gambar referensi" description="Opsional. Jika gambar diunggah, model akan mengolah gambar referensi bersama prompt." />
+          <UniversalImageInput image={image} onChange={(next) => { setImage(next); setOutput(''); }} title="Reference image" />
         </GlassCard>
         <GlassCard className="p-4 sm:p-6">
           <SectionHeading eyebrow="02 / Prompt" title="Instruksi gambar" description="Tulis hasil visual yang ingin kamu buat." />
           <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Contoh: Buat potret editorial sinematik dengan pencahayaan studio lembut…" className="glass-input min-h-[170px] w-full resize-y rounded-[20px] p-4 text-sm leading-7" />
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <label className="block"><span className="mb-1.5 block text-[10px] font-semibold text-white/45">Rasio gambar</span><select value={aspect} onChange={(event) => setAspect(event.target.value)} className="glass-input w-full rounded-xl px-3 py-3 text-xs">{IMAGE_ASPECT_OPTIONS.filter((option) => image || option.value !== 'match_input').map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}</select></label>
-            <div className="rounded-2xl border border-white/8 bg-white/[.025] p-3.5 text-[10px] leading-5 text-white/45"><span className="font-bold text-emerald-200">Replicate · {image ? 'FLUX Kontext Dev' : 'FLUX Schnell'}</span><br />{providerStatus.replicate ? 'API key tersedia di server.' : 'REPLICATE_API_TOKEN belum terdeteksi di server.'} Satu pekerjaan dibuat satu kali, lalu status pekerjaan yang sama diperiksa sampai hasil siap.</div>
+            <label className="block">
+              <span className="mb-1.5 block text-[10px] font-semibold text-white/45">Model AI gambar</span>
+              <select value={provider} onChange={(event) => setProvider(event.target.value)} className="glass-input w-full rounded-xl px-3 py-3 text-xs">
+                {IMAGE_PROVIDER_OPTIONS.map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[10px] font-semibold text-white/45">Rasio gambar</span>
+              <select value={aspect} onChange={(event) => setAspect(event.target.value)} className="glass-input w-full rounded-xl px-3 py-3 text-xs">
+                {IMAGE_ASPECT_OPTIONS.filter((option) => image || option.value !== 'match_input').map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}
+              </select>
+            </label>
           </div>
-          <button onClick={run} disabled={loading || !prompt.trim()} className="primary-button mt-5 w-full">{loading ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />} {loading ? 'Menghasilkan gambar…' : 'Generate Gambar'}</button>
-          {lastError && <div className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-300/[.05] p-3"><p className="text-xs font-bold text-amber-100">Gambar belum berhasil dibuat.</p><p className="mt-1 whitespace-pre-line text-[10px] leading-4 text-white/50">{lastError}</p><p className="mt-2 text-[10px] leading-4 text-white/40">MUJABOT tidak akan mengirim permintaan gambar kedua secara otomatis. Periksa token, saldo, dan status pekerjaan sebelum mencoba lagi.</p></div>}
+          <div className="mt-3 rounded-2xl border border-white/8 bg-white/[.025] p-3.5 text-[10px] leading-5 text-white/45">
+            <span className="font-bold text-emerald-200">{providerName}</span><br />
+            {providerConfigured ? 'Secret provider terdeteksi di server.' : `Secret ${provider === 'nexabot' ? 'NEXA_API_KEY' : 'REPLICATE_API_TOKEN'} belum terdeteksi di server.`}
+            {provider === 'nexabot'
+              ? ' Nano Banana memakai endpoint sinkron; biasanya 30–60 detik. MUJABOT tidak mengirim ulang otomatis jika terjadi timeout.'
+              : ' FLUX memakai antrean asinkron; MUJABOT memeriksa job yang sama sampai selesai.'}
+          </div>
+          <button onClick={run} disabled={loading || !prompt.trim()} className="primary-button mt-5 w-full">
+            {loading ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}
+            {loading ? 'Menghasilkan gambar…' : 'Generate Gambar'}
+          </button>
+          {lastError && <div className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-300/[.05] p-3"><p className="text-xs font-bold text-amber-100">Gambar belum berhasil dibuat.</p><p className="mt-1 whitespace-pre-line text-[10px] leading-4 text-white/50">{lastError}</p><p className="mt-2 text-[10px] leading-4 text-white/40">Tidak ada pengiriman ulang otomatis setelah timeout atau error yang berpotensi ditagih. Periksa saldo, token, dan status provider sebelum mencoba kembali.</p></div>}
         </GlassCard>
       </div>
 
       <GlassCard className="flex min-h-[600px] flex-col p-4 sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.22em] text-emerald-300/75"><span className="h-1.5 w-1.5 rounded-full bg-lime-300" /> 03 / Render preview</div><h2 className="font-display text-2xl font-bold">Canvas hasil</h2><p className="mt-1 text-sm text-white/45">Pratinjau gambar yang dihasilkan AI.</p></div>{output && <span className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-[10px] font-bold text-emerald-200">READY</span>}</div>
         <div className="preview-frame relative flex min-h-[430px] flex-1 items-center justify-center rounded-[22px] p-3">
-          {loading ? <div className="relative flex h-full min-h-[390px] w-full flex-col items-center justify-center overflow-hidden rounded-[17px]"><div className="shimmer absolute inset-0" /><div className="scan-line" /><div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-300/25 bg-emerald-300/10 text-emerald-200 shadow-glow"><WandSparkles size={28} className="animate-pulse" /></div><p className="relative z-10 mt-5 text-sm font-bold text-white/80">Sedang merender visual…</p><p className="relative z-10 mt-1 text-xs text-white/35">Pekerjaan berjalan di antrean Replicate</p></div> : output ? <button onClick={() => setLightbox(true)} className="group relative flex h-full w-full items-center justify-center"><img src={output} alt="Hasil generate" className="max-h-[560px] max-w-full rounded-xl object-contain" /><span className="absolute bottom-3 right-3 rounded-full border border-white/20 bg-black/65 px-3 py-2 text-[11px] font-semibold text-white/80 opacity-0 backdrop-blur-xl transition group-hover:opacity-100"><Eye size={13} className="mr-1 inline" /> Perbesar</span></button> : <div className="flex max-w-xs flex-col items-center text-center"><div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[.04] text-white/25"><FileImage size={28} /></div><p className="font-bold text-white/55">Belum ada hasil gambar</p><p className="mt-1 text-xs leading-5 text-white/30">Gambar yang berhasil dibuat akan tampil di area ini.</p></div>}
+          {loading ? <div className="relative flex h-full min-h-[390px] w-full flex-col items-center justify-center overflow-hidden rounded-[17px]"><div className="shimmer absolute inset-0" /><div className="scan-line" /><div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-300/25 bg-emerald-300/10 text-emerald-200 shadow-glow"><WandSparkles size={28} className="animate-pulse" /></div><p className="relative z-10 mt-5 text-sm font-bold text-white/80">Sedang merender visual…</p><p className="relative z-10 mt-1 text-xs text-white/35">{providerName}</p></div>
+            : output ? <button onClick={() => setLightbox(true)} className="group relative flex h-full w-full items-center justify-center"><img src={output} alt="Hasil generate" className="max-h-[560px] max-w-full rounded-xl object-contain" /><span className="absolute bottom-3 right-3 rounded-full border border-white/20 bg-black/65 px-3 py-2 text-[11px] font-semibold text-white/80 opacity-0 backdrop-blur-xl transition group-hover:opacity-100"><Eye size={13} className="mr-1 inline" /> Perbesar</span></button>
+              : <div className="flex max-w-xs flex-col items-center text-center"><div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[22px] border border-white/10 bg-white/[.04] text-white/25"><FileImage size={28} /></div><p className="font-bold text-white/55">Belum ada hasil gambar</p><p className="mt-1 text-xs leading-5 text-white/30">Gambar yang berhasil dibuat akan tampil di area ini.</p></div>}
         </div>
         <div className="mt-4 flex flex-col gap-2 sm:flex-row"><button onClick={() => output && downloadImageOutput(output, 'mujabot-generated.png').catch((error) => toast(error.message || 'Gagal mengunduh gambar.', 'error'))} disabled={!output} className="glass-button flex-1"><Download size={16} /> Download PNG</button><button onClick={() => output && setLightbox(true)} disabled={!output} className="glass-button flex-1"><Eye size={16} /> Full Screen</button></div>
       </GlassCard>
@@ -509,7 +645,7 @@ function buildSafePoseRenderPrompt(pose, scene = '') {
   ].filter(Boolean).join(' ');
 }
 
-function ModulePose({ image, setImage, apiKey, toast }) {
+function ModulePose({ image, setImage, apiKey, toast, provider, setProvider, providerStatus = {} }) {
   const [count, setCount] = useState(2);
   const [scene, setScene] = useState('');
   const [aspect, setAspect] = useState('match_input');
@@ -537,7 +673,8 @@ function ModulePose({ image, setImage, apiKey, toast }) {
   const generatePose = async (pose, refImage = image) => {
     updatePose(pose.id, { status: 'generating', error: '' });
     try {
-      const result = await generateImageWithReplicate({
+      const result = await generateImageWithProvider({
+        provider,
         prompt: buildSafePoseRenderPrompt(pose, scene),
         image: refImage,
         aspect,
@@ -628,11 +765,12 @@ function ModulePose({ image, setImage, apiKey, toast }) {
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <label className="block"><span className="mb-2 block text-sm font-bold text-white/85">Rasio pose</span><select value={aspect} onChange={(e) => setAspect(e.target.value)} className="glass-input w-full rounded-2xl px-3.5 py-3 text-sm">{IMAGE_ASPECT_OPTIONS.map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}</select></label>
-            <div className="rounded-2xl border border-white/10 bg-black/20 p-3.5 text-[11px] leading-5 text-white/40">Setiap gambar memakai satu pekerjaan Replicate asinkron. Batch berjalan satu per satu, maksimal 4 gambar, dan otomatis berhenti jika token, saldo, atau batas akun bermasalah.</div>
+            <label className="block"><span className="mb-2 block text-sm font-bold text-white/85">Model AI gambar</span><select value={provider} onChange={(event) => setProvider(event.target.value)} className="glass-input w-full rounded-2xl px-3.5 py-3 text-sm">{IMAGE_PROVIDER_OPTIONS.map((option) => <option key={option.value} value={option.value} className="bg-[#101a15]">{option.label}</option>)}</select></label>
           </div>
+          <div className="mt-3 rounded-2xl border border-white/10 bg-black/20 p-3.5 text-[10px] leading-5 text-white/45">{providerStatus[provider] ? 'Secret provider terdeteksi di server.' : `Secret ${provider === 'nexabot' ? 'NEXA_API_KEY' : 'REPLICATE_API_TOKEN'} belum terdeteksi di server.`} {provider === 'nexabot' ? 'Nano Banana berjalan sinkron; batch diproses satu per satu untuk menjaga antrean dan kredit.' : 'Replicate berjalan dengan job asinkron.'}</div>
           <div className="mt-4"><label className="mb-2 block text-sm font-bold text-white/85">Instruksi scene / style <span className="font-normal text-white/35">(opsional)</span></label><textarea value={scene} onChange={(e) => setScene(e.target.value)} placeholder="Contoh: editorial fashion di studio minimalis, pencahayaan softbox…" className="glass-input min-h-[105px] w-full resize-y rounded-2xl p-3.5 text-sm leading-6" /></div>
           <button onClick={startStudio} disabled={isBusy || !image} className="primary-button mt-5 w-full">{isBusy ? <LoaderCircle size={17} className="animate-spin" /> : <Layers size={17} />} {planning ? 'Menyusun deskripsi…' : batchRunning ? 'Menghasilkan gambar…' : 'Generate Gambar dan Deskripsi'}</button>
-          <p className="mt-3 text-center text-[10px] leading-4 text-white/35">Gemini menyusun deskripsi prompt; Replicate membuat gambar. Tidak ada fallback otomatis atau pengiriman gambar berulang.</p>
+          <p className="mt-3 text-center text-[10px] leading-4 text-white/35">Gemini menyusun prompt; model terpilih membuat gambar. Batch berjalan satu per satu dan tidak berpindah provider otomatis.</p>
         </GlassCard>
 
         <GlassCard className="p-4 sm:p-6">
@@ -1225,7 +1363,13 @@ export default function App() {
   const [geminiKey, setGeminiKey] = useState(() => readStorage(STORAGE.gemini));
   const [elevenKey, setElevenKey] = useState(() => readStorage(STORAGE.eleven));
   const [toasts, setToasts] = useState([]);
-  const [providerStatus, setProviderStatus] = useState({ replicate: false, engine: false });
+  const [providerStatus, setProviderStatus] = useState({ replicate: false, nexabot: false, engine: false });
+  const [imageProvider, setImageProviderState] = useState(() => readStorage('mujabot_image_provider', 'nexabot') === 'replicate' ? 'replicate' : 'nexabot');
+  const setImageProvider = (value) => {
+    const next = value === 'replicate' ? 'replicate' : 'nexabot';
+    setImageProviderState(next);
+    writeStorage('mujabot_image_provider', next);
+  };
   const [engineHealth, setEngineHealth] = useState({ configured: false, reachable: false, status: 'not_set', credit: null, error: null });
 
   const [descriptionImage, setDescriptionImage] = useState(null);
@@ -1283,23 +1427,23 @@ export default function App() {
           <aside className={`glass-sidebar fixed inset-y-3 left-3 z-[60] flex w-[min(300px,calc(100vw-24px))] flex-col rounded-[28px] p-5 transition-transform duration-300 md:sticky md:top-4 md:mx-4 md:my-4 md:h-[calc(100vh-32px)] md:w-72 md:shrink-0 md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-[120%]'}`}>
             <div className="flex items-center justify-between"><div className="flex items-center gap-3"><div className="flex h-12 w-12 shrink-0 items-center justify-center bg-transparent"><img src="/mujabot-logo.webp" alt="Logo MUJABOT" className="h-12 w-12 object-contain bg-transparent" /></div><div className="font-display text-[22px] font-extrabold tracking-tight text-white">MUJA<span className="text-lime-300">BOT</span></div></div><button onClick={() => setSidebarOpen(false)} className="rounded-xl p-2 text-white/40 hover:bg-white/10 md:hidden"><X size={18} /></button></div>
             <div className="mt-10"><div className="mb-3 px-2 text-[9px] font-extrabold uppercase tracking-[.22em] text-white/30">Workspace</div><nav className="flex flex-col gap-2">{NAV_ITEMS.map((item) => { const Icon = item.icon; return <button key={item.id} onClick={() => switchTab(item.id)} className={`nav-item ${activeTab === item.id ? 'active' : ''}`}><Icon size={19} className={activeTab === item.id ? 'text-emerald-200' : 'text-white/45'} /><span className="flex-1"><span className="block">{item.label}</span><span className={`mt-0.5 block text-[10px] font-normal ${activeTab === item.id ? 'text-emerald-100/55' : 'text-white/30'}`}>{item.subtitle}</span></span><span className="nav-dot" /></button>; })}</nav></div>
-            <div className="mt-auto space-y-3 pt-8"><div className="rounded-[20px] border border-white/10 bg-black/20 p-3.5"><div className="mb-3 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.15em] text-white/40">API Status</span><span className="flex items-center gap-1.5 text-[9px] font-bold text-white/35"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> CLIENT + SERVER</span></div><div className="space-y-2"><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> Gemini</span><span className={`flex items-center gap-1 text-[10px] font-bold ${geminiReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${geminiReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{geminiReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><AudioLines size={13} /> ElevenLabs</span><span className={`flex items-center gap-1 text-[10px] font-bold ${elevenReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${elevenReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{elevenReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Replicate Image</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.replicate ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Video size={13} /> MUJABOT Video</span><span className={`text-[10px] font-bold ${engineHealth.reachable ? 'text-emerald-200' : providerStatus.engine ? 'text-lime-200' : 'text-amber-200'}`}>{engineHealth.reachable ? 'CONNECTED' : providerStatus.engine ? 'CONFIGURED' : 'NOT SET'}</span></div></div></div><button onClick={() => setSettingsOpen(true)} className="glass-button w-full justify-start !rounded-2xl !py-3"><Settings size={16} /> API Settings <KeyRound size={14} className="ml-auto text-white/35" /></button><div className="px-2 pt-1 text-center text-[9px] text-white/25">MUJABOT STUDIO · v1.6.0</div></div>
+            <div className="mt-auto space-y-3 pt-8"><div className="rounded-[20px] border border-white/10 bg-black/20 p-3.5"><div className="mb-3 flex items-center justify-between"><span className="text-[10px] font-bold uppercase tracking-[.15em] text-white/40">API Status</span><span className="flex items-center gap-1.5 text-[9px] font-bold text-white/35"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> CLIENT + SERVER</span></div><div className="space-y-2"><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> Gemini</span><span className={`flex items-center gap-1 text-[10px] font-bold ${geminiReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${geminiReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{geminiReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><AudioLines size={13} /> ElevenLabs</span><span className={`flex items-center gap-1 text-[10px] font-bold ${elevenReady ? 'text-emerald-200' : 'text-amber-200/75'}`}><span className={`h-1.5 w-1.5 rounded-full ${elevenReady ? 'bg-emerald-300' : 'bg-amber-300'}`} />{elevenReady ? 'ACTIVE' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Sparkles size={13} /> NexaBot Image</span><span className={`text-[10px] font-bold ${providerStatus.nexabot ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.nexabot ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><ImagePlus size={13} /> Replicate Image</span><span className={`text-[10px] font-bold ${providerStatus.replicate ? 'text-emerald-200' : 'text-amber-200/75'}`}>{providerStatus.replicate ? 'CONFIGURED' : 'NOT SET'}</span></div><div className="flex items-center justify-between"><span className="flex items-center gap-2 text-xs text-white/65"><Video size={13} /> MUJABOT Video</span><span className={`text-[10px] font-bold ${engineHealth.reachable ? 'text-emerald-200' : providerStatus.engine ? 'text-lime-200' : 'text-amber-200'}`}>{engineHealth.reachable ? 'CONNECTED' : providerStatus.engine ? 'CONFIGURED' : 'NOT SET'}</span></div></div></div><button onClick={() => setSettingsOpen(true)} className="glass-button w-full justify-start !rounded-2xl !py-3"><Settings size={16} /> API Settings <KeyRound size={14} className="ml-auto text-white/35" /></button><div className="px-2 pt-1 text-center text-[9px] text-white/25">MUJABOT STUDIO · v1.6.1</div></div>
           </aside>
         </>}
 
         <main className={`min-w-0 flex-1 ${embedMode ? 'px-3 py-4 sm:px-6 sm:py-6' : 'px-4 pb-10 pt-5 sm:px-6 md:py-8 md:pr-8 lg:px-8'}`}>
           {embedMode && <div className="glass-panel mb-5 flex flex-col gap-4 rounded-[24px] p-4 sm:flex-row sm:items-center sm:justify-between"><div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center bg-transparent"><img src="/mujabot-logo.webp" alt="Logo MUJABOT" className="h-10 w-10 object-contain bg-transparent" /></div><div className="font-display text-lg font-extrabold">MUJA<span className="text-lime-300">BOT</span></div></div><div className="flex flex-wrap gap-1.5">{NAV_ITEMS.map((item) => <button key={item.id} onClick={() => switchTab(item.id)} className={`rounded-xl border px-3 py-2 text-[10px] font-bold transition ${activeTab === item.id ? 'border-emerald-300/30 bg-emerald-400/15 text-emerald-100' : 'border-white/10 bg-white/[.03] text-white/45 hover:bg-white/[.07]'}`}>{item.label.replace('App ', '')}</button>)}</div><button onClick={() => setSettingsOpen(true)} className="glass-button !rounded-xl !px-3 !py-2 !text-xs"><Settings size={14} /> API</button></div>}
 
-          <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.24em] text-emerald-300/75"><span className="h-1.5 w-1.5 rounded-full bg-lime-300 shadow-[0_0_12px_rgba(163,230,53,.8)]" /> MUJABOT CREATIVE WORKSPACE</div><h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-[38px]">{activeItem.label}</h1><p className="mt-1.5 text-sm text-white/45">{activeTab === 'description' ? 'Ubah gambar referensi menjadi deskripsi visual yang detail.' : activeTab === 'generate' ? 'Buat gambar dengan satu mesin cepat berbasis antrean asinkron.' : activeTab === 'pose' ? 'Hasilkan variasi gambar beserta deskripsi prompt setiap variasi.' : activeTab === 'tts' ? 'Bangun voice-over dari teks dengan mesin suara AI.' : activeTab === 'ai-tools' ? 'Buat caption, artikel, deskripsi produk, naskah, ide, dan prompt.' : 'Buat video AI, pantau job ID, preview, dan unduh hasil.'}</p></div><div className="flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/[.035] px-3 py-2 text-[10px] font-semibold text-white/45 sm:self-auto"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_9px_rgba(52,211,153,.9)]" /> WORKSPACE READY <span className="mx-1 text-white/15">/</span> <span className="text-emerald-100/70">{activeTab.toUpperCase()}</span></div></header>
+          <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><div className="mb-2 flex items-center gap-2 text-[10px] font-extrabold uppercase tracking-[.24em] text-emerald-300/75"><span className="h-1.5 w-1.5 rounded-full bg-lime-300 shadow-[0_0_12px_rgba(163,230,53,.8)]" /> MUJABOT CREATIVE WORKSPACE</div><h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-[38px]">{activeItem.label}</h1><p className="mt-1.5 text-sm text-white/45">{activeTab === 'description' ? 'Ubah gambar referensi menjadi deskripsi visual yang detail.' : activeTab === 'generate' ? 'Buat gambar dengan NexaBot Nano Banana Pro 2.1 atau Replicate FLUX.' : activeTab === 'pose' ? 'Hasilkan variasi gambar beserta deskripsi prompt setiap variasi.' : activeTab === 'tts' ? 'Bangun voice-over dari teks dengan mesin suara AI.' : activeTab === 'ai-tools' ? 'Buat caption, artikel, deskripsi produk, naskah, ide, dan prompt.' : 'Buat video AI, pantau job ID, preview, dan unduh hasil.'}</p></div><div className="flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/[.035] px-3 py-2 text-[10px] font-semibold text-white/45 sm:self-auto"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_9px_rgba(52,211,153,.9)]" /> WORKSPACE READY <span className="mx-1 text-white/15">/</span> <span className="text-emerald-100/70">{activeTab.toUpperCase()}</span></div></header>
 
-          {activeTab === 'description' && <ModuleDescription image={descriptionImage} setImage={setDescriptionImage} prompt={descriptionPrompt} setPrompt={setDescriptionPrompt} apiKey={geminiKey} loading={descriptionLoading} setLoading={setDescriptionLoading} toast={addToast} sendToGenerate={sendToGenerate} />}
-           {activeTab === 'generate' && <ModuleGenerate image={generateImageRef} setImage={setGenerateImageRef} prompt={generatePrompt} setPrompt={setGeneratePrompt} toast={addToast} providerStatus={providerStatus} />}
-           {activeTab === 'pose' && <ModulePose image={generateImageRef} setImage={setGenerateImageRef} apiKey={geminiKey} toast={addToast} />}
+          {activeTab === 'description' && <ModuleDescription image={descriptionImage} setImage={setDescriptionImage} prompt={descriptionPrompt} setPrompt={setDescriptionPrompt} apiKey={geminiKey} loading={descriptionLoading} setLoading={setDescriptionLoading} toast={addToast} sendToGenerate={sendToGenerate} provider={imageProvider} setProvider={setImageProvider} providerStatus={providerStatus} />}
+           {activeTab === 'generate' && <ModuleGenerate image={generateImageRef} setImage={setGenerateImageRef} prompt={generatePrompt} setPrompt={setGeneratePrompt} toast={addToast} providerStatus={providerStatus} provider={imageProvider} setProvider={setImageProvider} />}
+           {activeTab === 'pose' && <ModulePose image={generateImageRef} setImage={setGenerateImageRef} apiKey={geminiKey} toast={addToast} provider={imageProvider} setProvider={setImageProvider} providerStatus={providerStatus} />}
                     {activeTab === 'tts' && <ModuleTTS apiKey={geminiKey} elevenKey={elevenKey} toast={addToast} />}
           {activeTab === 'video' && <ModuleGenerateVideo providerStatus={providerStatus} health={engineHealth} setHealth={setEngineHealth} toast={addToast} />}
           {activeTab === 'ai-tools' && <ModuleAITools apiKey={geminiKey} toast={addToast} />}
 
-          <footer className="mt-8 flex flex-col gap-2 border-t border-white/[.07] pt-4 text-[10px] text-white/25 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} MUJABOT · Mujahiid | MujaBot</span><span>Replicate async image engine · Secure Vercel API</span></footer>
+          <footer className="mt-8 flex flex-col gap-2 border-t border-white/[.07] pt-4 text-[10px] text-white/25 sm:flex-row sm:items-center sm:justify-between"><span>© {new Date().getFullYear()} MUJABOT · Mujahiid | MujaBot</span><span>NexaBot Nano Banana + Replicate FLUX · Secure Vercel API</span></footer>
         </main>
       </div>
 

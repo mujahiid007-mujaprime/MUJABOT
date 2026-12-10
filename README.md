@@ -5,26 +5,25 @@ MUJABOT adalah aplikasi SPA React + Vite bertema **Dark Liquid Glass** untuk mem
 ## Urutan menu
 
 1. **Generate Video** — text-to-video dan image-to-video, pemantauan Job ID, preview, dan unduhan MP4.
-2. **Generate Gambar** — generator gambar tunggal berbasis antrean asinkron Replicate.
-3. **Generate Gambar dan Deskripsi** — membuat variasi gambar dari foto referensi, disertai deskripsi prompt tiap variasi.
-4. **Generate Gambar to Deskripsi** — menganalisis foto dan menyusun deskripsi visual yang siap dijadikan prompt.
+2. **Generate Gambar** — pilih NexaBot Nano Banana Pro 2.1 atau Replicate FLUX; mendukung text-to-image dan image-to-image.
+3. **Generate Gambar dan Deskripsi** — Gemini menyusun variasi prompt dari foto referensi; gambar dirender dengan provider terpilih (NexaBot atau Replicate).
+4. **Generate Gambar to Deskripsi** — menganalisis foto, menyusun prompt visual, lalu dapat langsung membuat gambar baru memakai Nano Banana atau Replicate.
 5. **Generate Suara** — text-to-speech melalui Gemini atau ElevenLabs.
 6. **Generate AI Lainnya** — caption, artikel, deskripsi produk, naskah video, ide konten, dan prompt AI.
 
-## Sistem Generate Gambar v1.6.0
+## Sistem Generate Gambar v1.6.1
 
-Sistem gambar lama yang mengirim permintaan berantai ke banyak provider telah diganti.
+MUJABOT menyediakan dua provider yang dapat dipilih secara manual:
 
-- **FLUX Schnell** untuk text-to-image.
-- **FLUX Kontext Dev** untuk image-to-image ketika foto referensi diunggah.
-- Satu klik membuat satu prediction di Replicate.
-- MUJABOT memeriksa status prediction yang sama sampai hasil tersedia; polling bukan pengiriman gambar baru.
-- Tidak ada fallback otomatis ke provider lain dan tidak ada retry otomatis untuk membuat prediction kedua.
-- Gambar referensi dikompresi di browser agar ukuran request tetap kecil.
-- Mendukung rasio Auto, 1:1, 4:5, 2:3, 9:16, 5:4, 3:2, dan 16:9 sesuai dukungan model.
-- Studio variasi gambar dibatasi maksimal 4 gambar per batch. Jika token, saldo, atau batas akun bermasalah, batch dihentikan agar tidak mengulang kegagalan berkali-kali.
+- **NexaBot Nano Banana Pro 2.1** untuk text-to-image dan image-to-image. API dipanggil dari backend Vercel menggunakan `NEXA_API_KEY`; browser tidak menerima secret.
+- **Replicate FLUX Schnell** untuk text-to-image dan **FLUX Kontext Dev** untuk image-to-image. Job dibuat sekali, lalu status job yang sama diperiksa sampai hasil tersedia.
+- Provider yang dipilih digunakan bersama pada Generate Gambar, Studio Pose, dan Generate Gambar to Deskripsi.
+- Tidak ada fallback otomatis antar-provider. Timeout tidak dikirim ulang otomatis agar tidak berisiko membuat tagihan ganda. Hanya respons HTTP 503 dari NexaBot yang dicoba ulang maksimal dua kali sesuai panduan provider.
+- Gambar referensi dikompresi di browser sebelum dikirim ke backend.
+- Mendukung rasio Auto, 1:1, 4:5, 2:3, 9:16, 5:4, 3:2, dan 16:9.
+- Studio variasi gambar dibatasi maksimal 4 gambar per batch dan berjalan satu per satu.
 
-Waktu proses bergantung pada antrean Replicate, cold start model, koneksi, dan kondisi akun. Tidak ada provider eksternal yang dapat menjamin keberhasilan 100% atau waktu selesai yang selalu sama.
+**Catatan timeout:** endpoint gambar Nano Banana yang didokumentasikan NexaBot bersifat sinkron dan dapat memerlukan sekitar 30–60 detik. Fungsi Vercel pada konfigurasi proyek ini dibatasi 60 detik agar kompatibel dengan konfigurasi Hobby yang sudah digunakan. Jika provider memerlukan waktu lebih lama, Vercel tetap dapat menghentikan request; durasi yang lebih panjang memerlukan paket Vercel yang mendukung batas fungsi lebih tinggi. Tidak ada provider eksternal yang dapat menjamin keberhasilan 100% atau waktu selesai yang selalu sama.
 
 ## Menjalankan di komputer
 
@@ -51,7 +50,11 @@ Waktu proses bergantung pada antrean Replicate, cold start model, koneksi, dan k
 
 ### Environment Variables
 
-Wajib untuk Generate Gambar:
+Untuk Generate Gambar dengan Nano Banana:
+
+- `NEXA_API_KEY`
+
+Untuk Generate Gambar dengan Replicate:
 
 - `REPLICATE_API_TOKEN`
 
@@ -60,7 +63,7 @@ Untuk Generate Video:
 - `MUJABOT_ENGINE_KEY`
 - `MUJABOT_ENGINE_BASE_URL`
 
-Gemini dan ElevenLabs dapat dimasukkan melalui API Settings. Secret Replicate dan MUJABOT Video Engine harus disimpan di Vercel Environment Variables, bukan di frontend atau repository.
+Gemini dan ElevenLabs dapat dimasukkan melalui API Settings. Secret NexaBot, Replicate, dan MUJABOT Video Engine harus disimpan di Vercel Environment Variables, bukan di frontend atau repository.
 
 Set Environment Variables pada Production (dan Preview/Development jika diperlukan), kemudian lakukan redeploy.
 
@@ -86,7 +89,7 @@ Gunakan `?embed=1&tab=generate` untuk membuka tab Generate Gambar. Tab yang didu
 ## Keamanan dan biaya
 
 - Jangan menaruh secret API di frontend, localStorage, repository, atau screenshot.
-- Token Replicate hanya dibaca di backend Vercel.
+- Token NexaBot dan Replicate hanya dibaca di backend Vercel.
 - Gemini dan ElevenLabs masih memakai key client-side sesuai versi awal. Untuk situs publik multi-pengguna, pindahkan integrasi tersebut ke backend dan batasi akses aplikasi.
 - Generate gambar dan video dapat mengurangi saldo API.
 - Jika proses mengalami timeout, periksa riwayat prediction dan saldo sebelum mengirim permintaan baru.

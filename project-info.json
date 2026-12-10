@@ -1,26 +1,27 @@
 {
   "project": "MUJABOT",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "features": [
-    "single-provider asynchronous image generation through Replicate",
-    "FLUX Schnell text-to-image",
-    "FLUX Kontext Dev image-to-image",
-    "one prediction per user request with no automatic provider fallback",
-    "prediction status polling without duplicate generation requests",
+    "NexaBot Nano Banana Pro 2.1 synchronous text-to-image and image-to-image",
+    "Replicate FLUX Schnell text-to-image and FLUX Kontext Dev image-to-image",
+    "provider selection shared by Generate Gambar, Studio Pose, and Generate Gambar to Deskripsi",
+    "single NexaBot request per click; only documented HTTP 503 responses may be retried",
+    "Replicate prediction status polling without duplicate generation requests",
     "compressed image references",
     "image aspect ratio selection",
     "multi-angle image generation with prompt descriptions",
-    "image-to-description",
+    "image-to-description with direct image regeneration through selected provider",
     "AI content tools for captions, articles, product descriptions, video scripts, ideas, and prompts",
     "MUJABOT Engine asynchronous video generation",
     "Gemini and ElevenLabs text-to-speech",
     "local video watermark crop tool",
     "transparent MUJABOT logo lockup"
   ],
-  "image_provider": "Replicate",
+  "image_provider": "NexaBot Nano Banana Pro 2.1 + Replicate",
   "image_models": {
-    "text_to_image": "black-forest-labs/flux-schnell",
-    "image_to_image": "black-forest-labs/flux-kontext-dev"
+    "nexabot": "nano_banana_pro_2_1",
+    "replicate_text_to_image": "black-forest-labs/flux-schnell",
+    "replicate_image_to_image": "black-forest-labs/flux-kontext-dev"
   },
-  "image_generation": "asynchronous single prediction; no automatic provider fallback or generation retry"
+  "image_generation": "User-selected provider; NexaBot synchronous, Replicate asynchronous; no automatic provider fallback or timeout retry"
 }

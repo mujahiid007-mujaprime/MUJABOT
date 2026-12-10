@@ -145,3 +145,48 @@ export async function generateImageWithReplicate({ prompt, image, aspect = 'auto
   timeoutError.jobId = job.jobId;
   throw timeoutError;
 }
+
+/**
+ * NexaBot Nano Banana Pro 2.1 uses a synchronous server-side endpoint.
+ * The browser waits slightly longer than the Vercel function budget so that
+ * the server can return a useful timeout response instead of aborting early.
+ */
+export async function generateImageWithNexaBot({ prompt, image, aspect = 'auto' }) {
+  const trimmedPrompt = String(prompt || '').trim();
+  if (!trimmedPrompt) throw new Error('Tuliskan prompt gambar terlebih dahulu.');
+  if (trimmedPrompt.length > 4_000) throw new Error('Prompt Nano Banana maksimal 4.000 karakter.');
+
+  const imageDataUrl = await compressReferenceImage(image);
+  const startedAt = Date.now();
+  const response = await fetch('/api/nexabot/image', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: trimmedPrompt,
+      imageDataUrl,
+      aspect: aspect === 'match_input' ? 'auto' : (aspect || 'auto'),
+    }),
+    signal: AbortSignal.timeout(65_000),
+  });
+  const payload = await readResponse(response);
+  if (!payload.imageUrl) throw new Error('NexaBot tidak mengembalikan URL gambar.');
+
+  return {
+    imageUrl: payload.imageUrl,
+    model: payload.model || 'nano_banana_pro_2_1',
+    modelLabel: payload.modelLabel || 'Nano Banana Pro 2.1',
+    elapsedMs: payload.elapsedMs || Date.now() - startedAt,
+    creditCost: payload.creditCost,
+    balance: payload.balance,
+  };
+}
+
+export async function generateImageWithProvider({ provider = 'nexabot', prompt, image, aspect = 'auto' }) {
+  if (provider === 'nexabot') {
+    return generateImageWithNexaBot({ prompt, image, aspect });
+  }
+  if (provider === 'replicate') {
+    return generateImageWithReplicate({ prompt, image, aspect });
+  }
+  throw new Error('Provider gambar tidak dikenali. Pilih NexaBot atau Replicate.');
+}

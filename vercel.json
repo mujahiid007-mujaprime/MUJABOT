@@ -55,6 +55,12 @@
     },
     "api/image.js": {
       "maxDuration": 60
+    },
+    "api/nexabot/image.js": {
+      "maxDuration": 60
+    },
+    "api/nexabot/image-download.js": {
+      "maxDuration": 30
     }
   }
 }

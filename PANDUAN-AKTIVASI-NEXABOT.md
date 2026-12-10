@@ -28,7 +28,7 @@ Provider **Nexabot** muncul pada App Generate Gambar dan App Studio Pose.
 - Respons sukses memuat `image.url`, `width`, `height`, `model`, `model_label`, `aspect`, `credit_cost`, dan `balance`.
 - Proses bersifat synchronous, umumnya 30–60 detik. Tidak ada `job_id` dan tidak ada polling untuk endpoint gambar.
 - Harga pada dokumentasi: 0,5 kredit per gambar. Periksa saldo dashboard sebelum membuat banyak gambar.
-- Kode backend menetapkan maxDuration 240 detik untuk memberi ruang pada proses sinkron.
+- Pada patch v1.6.1 untuk konfigurasi Vercel Hobby, endpoint menetapkan maxDuration 60 detik dan batas upstream 58 detik. Jika proyek memakai paket Vercel yang mendukung durasi lebih panjang, batas fungsi dapat dinaikkan hingga sesuai kuota paket; sesuaikan juga timeout backend.
 
 ## 3. Fitur video Nexabot
 
